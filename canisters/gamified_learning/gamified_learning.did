@@ -1,0 +1,134 @@
+type ClaimCategory = variant {
+  Politics;
+  Health;
+  Science;
+  Technology;
+  Environment;
+  Economics;
+  Social;
+  Other;
+};
+
+type VerdictCategory = variant {
+  True;
+  False;
+  PartiallyTrue;
+  Misleading;
+  Unverifiable;
+  SatireParody;
+};
+
+type LearningScenario = record {
+  id: text;
+  title: text;
+  description: text;
+  claim_text: text;
+  correct_verdict: VerdictCategory;
+  difficulty_level: nat8;
+  category: ClaimCategory;
+  xp_reward: nat32;
+};
+
+type UserProgress = record {
+  user_id: text;
+  total_xp: nat32;
+  level: nat32;
+  completed_scenarios: vec text;
+  milestones_achieved: vec text;
+  current_streak: nat32;
+  best_streak: nat32;
+};
+
+type ScenarioResult = record {
+  is_correct: bool;
+  correct_verdict: VerdictCategory;
+  xp_earned: nat32;
+  level_up: bool;
+  new_level: nat32;
+  new_milestones: vec text;
+  current_streak: nat32;
+};
+
+type DetailedScenarioResult = record {
+  scenario_id: text;
+  user_verdict: VerdictCategory;
+  correct_verdict: VerdictCategory;
+  is_correct: bool;
+  base_xp: nat32;
+  bonus_xp: nat32;
+  total_xp_earned: nat32;
+  time_taken_seconds: nat64;
+  accuracy_streak: nat32;
+  level_before: nat32;
+  level_after: nat32;
+  level_up: bool;
+  new_milestones: vec text;
+  performance_feedback: text;
+};
+
+type LevelProgression = record {
+  level: nat32;
+  xp_required: nat32;
+  xp_to_next: nat32;
+  unlocked_features: vec text;
+  level_rewards: vec text;
+};
+
+type LeaderboardEntry = record {
+  user_id: text;
+  total_xp: nat32;
+  level: nat32;
+  completed_scenarios: nat32;
+  best_streak: nat32;
+};
+
+type ApiError = record {
+  code: nat32;
+  message: text;
+};
+
+type Result_LearningScenario = variant {
+  Ok: LearningScenario;
+  Err: ApiError;
+};
+
+type Result_UserProgress = variant {
+  Ok: UserProgress;
+  Err: ApiError;
+};
+
+type Result_ScenarioResult = variant {
+  Ok: ScenarioResult;
+  Err: ApiError;
+};
+
+type Result_DetailedScenarioResult = variant {
+  Ok: DetailedScenarioResult;
+  Err: ApiError;
+};
+
+type Result_LevelProgression = variant {
+  Ok: LevelProgression;
+  Err: ApiError;
+};
+
+type Result_Unit = variant {
+  Ok;
+  Err: ApiError;
+};
+
+service : {
+  create_learning_scenario: (text, text, text, VerdictCategory, nat8, ClaimCategory, nat32) -> (Result_LearningScenario);
+  get_learning_scenario: (text) -> (Result_LearningScenario) query;
+  get_scenarios_by_category: (ClaimCategory) -> (vec LearningScenario) query;
+  get_scenarios_by_difficulty: (nat8) -> (vec LearningScenario) query;
+  get_user_progress: (text) -> (Result_UserProgress) query;
+  complete_scenario: (text, text, VerdictCategory) -> (Result_ScenarioResult);
+  get_leaderboard: (opt nat32) -> (vec LeaderboardEntry) query;
+  generate_ai_scenarios: (ClaimCategory, nat8, nat32) -> (Result_LearningScenario);
+  start_scenario_session: (text, text) -> (Result_Unit);
+  calculate_level_progression: (nat32) -> (LevelProgression) query;
+  get_personalized_scenarios: (text, opt nat32) -> (vec LearningScenario) query;
+  request_ai_scenario_generation: (text, opt ClaimCategory, opt nat8) -> (Result_LearningScenario);
+  get_scenario_library_stats: () -> (vec record { text; nat32 }) query;
+}

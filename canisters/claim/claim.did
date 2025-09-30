@@ -1,0 +1,106 @@
+type ClaimCategory = variant {
+  Politics;
+  Health;
+  Science;
+  Technology;
+  Environment;
+  Economics;
+  Social;
+  Other;
+};
+
+type ClaimStatus = variant {
+  Submitted;
+  Assigned;
+  InProgress;
+  Completed;
+  Escalated;
+  Flagged;
+};
+
+type VerdictCategory = variant {
+  True;
+  False;
+  PartiallyTrue;
+  Misleading;
+  Unverifiable;
+  SatireParody;
+};
+
+type AssignmentTier = variant {
+  Initial;
+  MiniEscalation;
+  Escalation;
+};
+
+type Evidence = record {
+  source_url: text;
+  description: text;
+  credibility_score: float64;
+  relevance_score: float64;
+};
+
+type Verdict = record {
+  id: text;
+  claim_id: text;
+  aletheian_id: text;
+  category: VerdictCategory;
+  confidence_score: float64;
+  evidence: vec Evidence;
+  summary: text;
+  reasoning: text;
+  created_at: nat64;
+  version: nat32;
+  flagged: bool;
+};
+
+type Claim = record {
+  id: text;
+  user_id: text;
+  content: text;
+  source: opt text;
+  context: opt text;
+  category: ClaimCategory;
+  media_urls: vec text;
+  status: ClaimStatus;
+  created_at: nat64;
+  assigned_aletheian: opt text;
+  verdict: opt Verdict;
+  flagged: bool;
+  version: nat32;
+};
+
+type ApiError = record {
+  code: nat32;
+  message: text;
+};
+
+type Result_Claim = variant {
+  Ok: Claim;
+  Err: ApiError;
+};
+
+type Result_Verdict = variant {
+  Ok: Verdict;
+  Err: ApiError;
+};
+
+type Result_Unit = variant {
+  Ok;
+  Err: ApiError;
+};
+
+service : {
+  submit_claim: (text, text, opt text, opt text, ClaimCategory, vec text) -> (Result_Claim);
+  get_claim: (text) -> (Result_Claim) query;
+  assign_claim_manual: (text, text, AssignmentTier) -> (Result_Claim);
+  update_claim_status: (text, ClaimStatus) -> (Result_Claim);
+  submit_verdict: (Verdict) -> (Result_Verdict);
+  escalate_claim: (text, text) -> (Result_Claim);
+  flag_claim: (text, bool, opt text) -> (Result_Claim);
+  get_user_claims: (text) -> (vec Claim) query;
+  get_assigned_claims: (text) -> (vec Claim) query;
+  get_available_claims_for_aletheian: (text) -> (vec Claim) query;
+  get_claims_by_category: (ClaimCategory) -> (vec Claim) query;
+  get_claim_versions: (text) -> (vec text) query;
+}

@@ -1,0 +1,71 @@
+type UserRole = variant {
+  User;
+  Aletheian;
+  Admin;
+};
+
+type User = record {
+  id: text;
+  email: text;
+  role: UserRole;
+  created_at: nat64;
+  is_active: bool;
+};
+
+type ApiError = record {
+  code: nat32;
+  message: text;
+};
+
+type Result_User = variant {
+  Ok: User;
+  Err: ApiError;
+};
+
+type Result_Text = variant {
+  Ok: text;
+  Err: ApiError;
+};
+
+type Result_Unit = variant {
+  Ok;
+  Err: ApiError;
+};
+
+type Result_Nat32 = variant {
+  Ok: nat32;
+  Err: ApiError;
+};
+
+type Session = record {
+  user_id: text;
+  created_at: nat64;
+  expires_at: nat64;
+  last_activity: nat64;
+  device_info: opt text;
+  ip_address: opt text;
+};
+
+type Result_Sessions = variant {
+  Ok: vec Session;
+  Err: ApiError;
+};
+
+service : {
+  register_user: (text, text, UserRole) -> (Result_User);
+  login: (text, text) -> (Result_Text);
+  login_with_mfa: (text, text, text) -> (Result_Text);
+  logout: (text) -> (Result_Unit);
+  get_current_user: (text) -> (Result_User) query;
+  validate_session: (text) -> (bool) query;
+  change_password: (text, text, text) -> (Result_Unit);
+  request_password_reset: (text) -> (Result_Text);
+  reset_password: (text, text) -> (Result_Unit);
+  extend_session: (text) -> (Result_Text);
+  get_user_sessions: (text) -> (Result_Sessions) query;
+  revoke_session: (text, text) -> (Result_Unit);
+  enable_mfa: (text) -> (Result_Text);
+  confirm_mfa_setup: (text, text) -> (Result_Unit);
+  disable_mfa: (text, text) -> (Result_Unit);
+  cleanup_expired_sessions_all: () -> (nat32);
+}

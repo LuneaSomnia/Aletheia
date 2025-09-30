@@ -1,0 +1,83 @@
+type PinStatus = variant {
+  Pending;
+  Pinned;
+  Failed;
+  Unpinned;
+};
+
+type IPFSUpload = record {
+  id: text;
+  cid: text;
+  filename: text;
+  size: nat64;
+  content_type: text;
+  uploaded_by: text;
+  created_at: nat64;
+  pinned: bool;
+  pin_status: PinStatus;
+  version: nat32;
+  parent_cid: opt text;
+  claim_id: opt text;
+  metadata: vec record { text; text };
+};
+
+type CIDVersion = record {
+  cid: text;
+  version: nat32;
+  created_at: nat64;
+  changes: vec text;
+  parent_version: opt nat32;
+};
+
+type LargeFileChunk = record {
+  chunk_id: text;
+  file_id: text;
+  chunk_index: nat32;
+  total_chunks: nat32;
+  cid: text;
+  size: nat64;
+};
+
+type ApiError = record {
+  code: nat32;
+  message: text;
+};
+
+type Result_IPFSUpload = variant {
+  Ok: IPFSUpload;
+  Err: ApiError;
+};
+
+type Result_CIDVersion = variant {
+  Ok: CIDVersion;
+  Err: ApiError;
+};
+
+type Result_VecLargeFileChunk = variant {
+  Ok: vec LargeFileChunk;
+  Err: ApiError;
+};
+
+type Result_Unit = variant {
+  Ok;
+  Err: ApiError;
+};
+
+service : {
+  set_ipfs_api_key: (text) -> (Result_Unit);
+  set_ipfs_gateway_url: (text) -> (Result_Unit);
+  upload_to_ipfs: (text, vec nat8, text) -> (Result_IPFSUpload);
+  upload_to_ipfs_with_pinning: (text, vec nat8, text, opt text, opt vec record { text; text }) -> (Result_IPFSUpload);
+  batch_upload_to_ipfs: (vec record { text; vec nat8; text }, opt text) -> (vec IPFSUpload);
+  create_cid_version: (text, vec nat8, vec text, opt text) -> (Result_CIDVersion);
+  get_upload: (text) -> (Result_IPFSUpload) query;
+  get_user_uploads: (text) -> (vec IPFSUpload) query;
+  get_uploads_by_claim: (text) -> (vec IPFSUpload) query;
+  get_claim_cids: (text) -> (vec text) query;
+  get_cid_versions: (text) -> (vec CIDVersion) query;
+  get_cid_history: (text) -> (Result_CIDVersion) query;
+  get_large_file_chunks: (text) -> (Result_VecLargeFileChunk) query;
+  get_file_download_url: (text) -> (text) query;
+  update_pin_statuses: () -> (nat32);
+  get_ipfs_stats: () -> (vec record { text; nat32 }) query;
+}

@@ -1,0 +1,21 @@
+{
+  "name": "aletheia",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "cd frontend && npm run build",
+    "dev": "cd frontend && npm run dev",
+    "start": "cd frontend && npm start",
+    "deploy:local": "dfx deploy --network local",
+    "deploy:ic": "dfx deploy --network ic"
+  },
+  "devDependencies": {
+    "@dfinity/agent": "^1.0.1",
+    "@dfinity/candid": "^1.0.1",
+    "@dfinity/principal": "^1.0.1"
+  },
+  "dependencies": {
+    "@stripe/stripe-js": "^7.9.0",
+    "zustand": "^5.0.8"
+  }
+}

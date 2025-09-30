@@ -1,0 +1,89 @@
+type VerdictCategory = variant {
+  True;
+  False;
+  PartiallyTrue;
+  Misleading;
+  Unverifiable;
+  SatireParody;
+};
+
+type ClaimCategory = variant {
+  Politics;
+  Health;
+  Science;
+  Technology;
+  Environment;
+  Economics;
+  Social;
+  Other;
+};
+
+type Evidence = record {
+  source_url: text;
+  description: text;
+  credibility_score: float64;
+  relevance_score: float64;
+};
+
+type Verdict = record {
+  id: text;
+  claim_id: text;
+  aletheian_id: text;
+  category: VerdictCategory;
+  confidence_score: float64;
+  evidence: vec Evidence;
+  summary: text;
+  reasoning: text;
+  created_at: nat64;
+  version: nat32;
+  flagged: bool;
+};
+
+type FactLedgerEntry = record {
+  id: text;
+  claim_hash: text;
+  verdict: Verdict;
+  similar_claims: vec text;
+  created_at: nat64;
+};
+
+type FactStatistics = record {
+  total_facts: nat32;
+  verdict_distribution: vec record { text; nat32 };
+  category_distribution: vec record { text; nat32 };
+  average_confidence: float64;
+};
+
+type ApiError = record {
+  code: nat32;
+  message: text;
+};
+
+type Result_FactLedgerEntry = variant {
+  Ok: FactLedgerEntry;
+  Err: ApiError;
+};
+
+type Result_FactStatistics = variant {
+  Ok: FactStatistics;
+  Err: ApiError;
+};
+
+service : {
+  add_fact_entry: (text, Verdict) -> (Result_FactLedgerEntry);
+  get_fact_entry: (text) -> (Result_FactLedgerEntry) query;
+  search_facts_by_keywords: (vec text, opt nat32) -> (vec FactLedgerEntry) query;
+  search_facts_by_category: (ClaimCategory, opt nat32) -> (vec FactLedgerEntry) query;
+  search_similar_claims: (text, opt float64) -> (vec FactLedgerEntry) query;
+  get_facts_by_claim_hash: (text) -> (vec FactLedgerEntry) query;
+  get_all_facts: (opt nat32, opt nat32) -> (vec FactLedgerEntry) query;
+  get_fact_statistics: () -> (FactStatistics) query;
+  verify_entry_immutability: (text) -> (bool) query;
+  get_entry_history: (text) -> (vec FactLedgerEntry) query;
+  get_facts_by_confidence_range: (float64, float64) -> (vec FactLedgerEntry) query;
+  get_facts_by_verdict_category: (VerdictCategory) -> (vec FactLedgerEntry) query;
+  get_recent_facts: (opt nat32) -> (vec FactLedgerEntry) query;
+  record_escalation: (text, text) -> (Result_Unit);
+  record_escalation_event: (text, text) -> (Result_Unit);
+  get_claim_escalation_history: (text) -> (vec text) query;
+}

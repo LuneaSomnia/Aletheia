@@ -1,0 +1,98 @@
+# ================
+# Node / Frontend
+# ================
+
+# dependencies
+/node_modules/
+/frontend/node_modules/
+
+# Next.js / build directories
+/.next/
+/out/
+/build/
+/dist/
+
+# TypeScript cache
+*.tsbuildinfo
+
+# log files
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# environment variables / secret files
+.env
+.env.*
+!.env.example
+
+# yarn / pnpm artifacts
+.pnp/
+.pnp.js
+
+# ================
+# Rust / Canister / Shared
+# ================
+
+# Rust target directory
+/target/
+/**/target/
+
+# Candid / DID interface generated files, build artifacts
+**/*.wasm
+**/*.wast
+**/*.wasm.d.ts
+**/*.d.ts   # only if generated, careful if you want to track type definitions you wrote manually
+
+# IC / dfx build outputs
+/.dfx/
+/canister_ids.json
+canister_ids.local.json
+
+# Cargo / lock files
+Cargo.lock
+
+# ================
+# Tests / Coverage / Temp
+# ================
+
+# coverage reports
+/coverage/
+/*.lcov
+
+# temporary files
+*.tmp
+*.temp
+*.swp
+*.lock
+
+# ================
+# OS / IDE / Editor
+# ================
+
+# macOS
+.DS_Store
+
+# Windows
+Thumbs.db
+ehthumbs.db
+
+# IDEs
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace
+
+# ================
+# Other common junk
+# ================
+
+# static assets build output if you have custom
+/frontend/public/static/
+/frontend/public/assets/
+
+# logs
+*.log
+
+# optional: files from debugging / local only
+/debug/
+.local/

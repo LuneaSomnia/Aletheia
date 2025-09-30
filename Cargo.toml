@@ -1,0 +1,23 @@
+[workspace]
+members = [
+    "shared",
+    "canisters/auth",
+    "canisters/user", 
+    "canisters/aletheian",
+    "canisters/claim",
+    "canisters/fact_ledger",
+    "canisters/escalation",
+    "canisters/gamified_learning",
+    "canisters/ai_service",
+    "canisters/admin",
+    "canisters/finance",
+    "canisters/ipfs_adapter"
+]
+
+[workspace.dependencies]
+ic-cdk = "0.13"
+ic-cdk-macros = "0.13"
+candid = "0.10"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+ic-stable-structures = "0.6"

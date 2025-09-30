@@ -1,0 +1,75 @@
+type PaymentStatus = variant {
+  Pending;
+  Completed;
+  Failed;
+  Refunded;
+};
+
+type PaymentRecord = record {
+  id: text;
+  aletheian_id: text;
+  amount: float64;
+  commission: float64;
+  net_amount: float64;
+  stripe_payment_intent_id: text;
+  status: PaymentStatus;
+  created_at: nat64;
+};
+
+type WebhookLog = record {
+  id: text;
+  event_id: text;
+  event_type: text;
+  processed_at: nat64;
+  success: bool;
+  error_message: opt text;
+};
+
+type PaymentAnalytics = record {
+  total_payments: nat32;
+  total_amount: float64;
+  total_commission: float64;
+  completed_payments: nat32;
+  pending_payments: nat32;
+  failed_payments: nat32;
+  success_rate: float64;
+};
+
+type ApiError = record {
+  code: nat32;
+  message: text;
+};
+
+type Result_PaymentRecord = variant {
+  Ok: PaymentRecord;
+  Err: ApiError;
+};
+
+type Result_String = variant {
+  Ok: text;
+  Err: ApiError;
+};
+
+type Result_PaymentAnalytics = variant {
+  Ok: PaymentAnalytics;
+  Err: ApiError;
+};
+
+type Result_Unit = variant {
+  Ok;
+  Err: ApiError;
+};
+
+service : {
+  create_payment_record: (text, float64, text) -> (Result_PaymentRecord);
+  update_payment_status: (text, PaymentStatus) -> (Result_PaymentRecord);
+  get_payment_record: (text) -> (Result_PaymentRecord) query;
+  get_aletheian_payments: (text) -> (vec PaymentRecord) query;
+  get_aletheian_earnings: (text) -> (float64) query;
+  calculate_commission: (float64) -> (float64) query;
+  set_stripe_secret_key: (text, text) -> (Result_Unit);
+  register_webhook_endpoint: (text, text) -> (Result_Unit);
+  handle_stripe_webhook: (text, text) -> (Result_String);
+  get_webhook_logs: (opt nat32) -> (vec WebhookLog) query;
+  get_payment_analytics: (opt text) -> (Result_PaymentAnalytics) query;
+}

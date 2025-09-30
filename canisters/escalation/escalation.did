@@ -1,0 +1,124 @@
+type EscalationReason = variant {
+  DisagreeWithVerdict;
+  InappropriateContent;
+  BiasedAnalysis;
+  InsufficientEvidence;
+  TechnicalIssue;
+  Other;
+};
+
+type EscalationStatus = variant {
+  Open;
+  UnderReview;
+  Resolved;
+  Dismissed;
+};
+
+type Escalation = record {
+  id: text;
+  claim_id: text;
+  escalated_by: text;
+  reason: EscalationReason;
+  description: text;
+  status: EscalationStatus;
+  created_at: nat64;
+  resolved_at: opt nat64;
+  resolution: opt text;
+};
+
+type ResponseType = variant {
+  AletheianResponse;
+  AdminResponse;
+  SystemResponse;
+};
+
+type EscalationResponse = record {
+  escalation_id: text;
+  responder_id: text;
+  response_type: ResponseType;
+  content: text;
+  created_at: nat64;
+};
+
+type EscalationMetrics = record {
+  total_escalations: nat32;
+  resolved_escalations: nat32;
+  dismissed_escalations: nat32;
+  average_resolution_time: nat64;
+  escalation_rate: float64;
+  overdue_escalations: nat32;
+  auto_resolved_escalations: nat32;
+};
+
+type StageType = variant {
+  InitialReview;
+  PeerReview;
+  ExpertReview;
+  AdminReview;
+  FinalResolution;
+};
+
+type StageStatus = variant {
+  Pending;
+  Active;
+  Completed;
+  Overdue;
+  Skipped;
+};
+
+type EscalationStage = record {
+  stage_id: text;
+  escalation_id: text;
+  stage_type: StageType;
+  assigned_to: opt text;
+  started_at: nat64;
+  deadline: nat64;
+  completed_at: opt nat64;
+  status: StageStatus;
+  notes: opt text;
+};
+
+type ApiError = record {
+  code: nat32;
+  message: text;
+};
+
+type Result_Escalation = variant {
+  Ok: Escalation;
+  Err: ApiError;
+};
+
+type Result_EscalationResponse = variant {
+  Ok: EscalationResponse;
+  Err: ApiError;
+};
+
+type Result_EscalationStage = variant {
+  Ok: EscalationStage;
+  Err: ApiError;
+};
+
+type Result_Unit = variant {
+  Ok;
+  Err: ApiError;
+};
+
+service : {
+  create_escalation: (text, text, EscalationReason, text) -> (Result_Escalation);
+  get_escalation: (text) -> (Result_Escalation) query;
+  respond_to_escalation: (text, text, text, ResponseType) -> (Result_EscalationResponse);
+  update_escalation_status: (text, EscalationStatus, opt text) -> (Result_Escalation);
+  get_escalation_responses: (text) -> (vec EscalationResponse) query;
+  get_claim_escalations: (text) -> (vec Escalation) query;
+  get_user_escalations: (text) -> (vec Escalation) query;
+  get_open_escalations: () -> (vec Escalation) query;
+  get_escalations_under_review: () -> (vec Escalation) query;
+  get_escalations_by_reason: (EscalationReason) -> (vec Escalation) query;
+  get_escalation_metrics: () -> (EscalationMetrics) query;
+  auto_dismiss_stale_escalations: () -> (nat32);
+  advance_escalation_stage: (text, opt text) -> (Result_EscalationStage);
+  get_escalation_stages: (text) -> (vec EscalationStage) query;
+  get_overdue_stages: () -> (vec EscalationStage) query;
+  check_escalation_timers: () -> (nat32);
+  handle_claim_escalation: (text, text) -> (Result_Unit);
+}

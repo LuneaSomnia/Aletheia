@@ -1,0 +1,133 @@
+type UserRole = variant {
+  User;
+  Aletheian;
+  Admin;
+};
+
+type User = record {
+  id: text;
+  email: text;
+  role: UserRole;
+  created_at: nat64;
+  is_active: bool;
+};
+
+type AdminActionType = variant {
+  SuspendUser;
+  ReactivateUser;
+  ApproveAletheian;
+  RejectAletheian;
+  FlagContent;
+  UnflagContent;
+  UpdateUserRole;
+  DeleteContent;
+  ResolveEscalation;
+  DismissEscalation;
+  OverrideVerdict;
+  BanUser;
+  UnbanUser;
+  ModerateContent;
+};
+
+type AdminAction = record {
+  id: text;
+  admin_id: text;
+  action_type: AdminActionType;
+  target_id: text;
+  reason: text;
+  created_at: nat64;
+  metadata: opt text;
+};
+
+type PlatformStats = record {
+  total_users: nat32;
+  total_aletheians: nat32;
+  total_claims: nat32;
+  total_verdicts: nat32;
+  pending_escalations: nat32;
+  flagged_content: nat32;
+  active_sessions: nat32;
+  platform_health_score: float64;
+};
+
+type ProposalType = variant {
+  PolicyChange;
+  ParameterUpdate;
+  AletheianStandards;
+  PlatformUpgrade;
+  EmergencyAction;
+};
+
+type ProposalStatus = variant {
+  Active;
+  Passed;
+  Rejected;
+  Executed;
+  Expired;
+};
+
+type GovernanceProposal = record {
+  id: text;
+  proposer_id: text;
+  title: text;
+  description: text;
+  proposal_type: ProposalType;
+  status: ProposalStatus;
+  votes_for: nat32;
+  votes_against: nat32;
+  created_at: nat64;
+  voting_deadline: nat64;
+};
+
+type EscalationAction = variant {
+  Resolve;
+  Dismiss;
+  Escalate;
+};
+
+type ModerationAction = variant {
+  Flag;
+  Unflag;
+  Delete;
+};
+
+type ApiError = record {
+  code: nat32;
+  message: text;
+};
+
+type Result_AdminAction = variant {
+  Ok: AdminAction;
+  Err: ApiError;
+};
+
+type Result_GovernanceProposal = variant {
+  Ok: GovernanceProposal;
+  Err: ApiError;
+};
+
+type Result_Unit = variant {
+  Ok;
+  Err: ApiError;
+};
+
+service : {
+  create_admin_action: (text, AdminActionType, text, text) -> (Result_AdminAction);
+  get_admin_action: (text) -> (Result_AdminAction) query;
+  get_admin_actions_by_admin: (text) -> (vec AdminAction) query;
+  get_recent_admin_actions: (opt nat32) -> (vec AdminAction) query;
+  add_admin: (text, text) -> (Result_Unit);
+  remove_admin: (text, text) -> (Result_Unit);
+  is_admin: (text) -> (bool) query;
+  get_platform_stats: () -> (PlatformStats) query;
+  get_all_admins: () -> (vec User) query;
+  handle_escalation_governance: (text, EscalationAction, text, text) -> (Result_AdminAction);
+  manage_aletheian_approval: (text, bool, text, text) -> (Result_AdminAction);
+  create_governance_proposal: (text, text, ProposalType, nat32) -> (Result_GovernanceProposal);
+  vote_on_proposal: (text, bool) -> (Result_GovernanceProposal);
+  grant_admin_permission: (text, text) -> (Result_Unit);
+  revoke_admin_permission: (text, text) -> (Result_Unit);
+  bulk_moderate_content: (vec text, ModerationAction, text) -> (vec AdminAction);
+  get_governance_proposals: (opt ProposalStatus) -> (vec GovernanceProposal) query;
+  get_admin_permissions: (text) -> (vec text) query;
+}

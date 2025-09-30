@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "canisters": {
+    "auth": {
+      "type": "rust",
+      "package": "auth",
+      "candid": "canisters/auth/auth.did"
+    },
+    "user": {
+      "type": "rust", 
+      "package": "user",
+      "candid": "canisters/user/user.did"
+    },
+    "aletheian": {
+      "type": "rust",
+      "package": "aletheian", 
+      "candid": "canisters/aletheian/aletheian.did"
+    },
+    "claim": {
+      "type": "rust",
+      "package": "claim",
+      "candid": "canisters/claim/claim.did"
+    },
+    "fact_ledger": {
+      "type": "rust",
+      "package": "fact_ledger",
+      "candid": "canisters/fact_ledger/fact_ledger.did"
+    },
+    "escalation": {
+      "type": "rust",
+      "package": "escalation",
+      "candid": "canisters/escalation/escalation.did"
+    },
+    "gamified_learning": {
+      "type": "rust",
+      "package": "gamified_learning",
+      "candid": "canisters/gamified_learning/gamified_learning.did"
+    },
+    "ai_service": {
+      "type": "rust",
+      "package": "ai_service",
+      "candid": "canisters/ai_service/ai_service.did"
+    },
+    "admin": {
+      "type": "rust",
+      "package": "admin",
+      "candid": "canisters/admin/admin.did"
+    },
+    "finance": {
+      "type": "rust",
+      "package": "finance",
+      "candid": "canisters/finance/finance.did"
+    },
+    "ipfs_adapter": {
+      "type": "rust",
+      "package": "ipfs_adapter",
+      "candid": "canisters/ipfs_adapter/ipfs_adapter.did"
+    },
+    "frontend": {
+      "type": "assets",
+      "source": ["frontend/out"]
+    }
+  },
+  "networks": {
+    "local": {
+      "bind": "127.0.0.1:4943",
+      "type": "ephemeral"
+    }
+  }
+}

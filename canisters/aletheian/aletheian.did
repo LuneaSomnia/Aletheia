@@ -1,0 +1,121 @@
+type AletheianRank = variant {
+  Novice;
+  Apprentice;
+  Journeyman;
+  Expert;
+  Master;
+};
+
+type AletheianProfile = record {
+  user_id: text;
+  specializations: vec text;
+  reputation_score: float64;
+  total_claims_processed: nat32;
+  accuracy_rate: float64;
+  rank: AletheianRank;
+  badges: vec text;
+  warnings: nat32;
+  is_approved: bool;
+  stripe_account_id: opt text;
+};
+
+type AssignmentTier = variant {
+  Initial;
+  MiniEscalation;
+  Escalation;
+};
+
+type ClaimCategory = variant {
+  Politics;
+  Health;
+  Science;
+  Technology;
+  Environment;
+  Economics;
+  Social;
+  Other;
+};
+
+type WorkloadTracker = record {
+  aletheian_id: text;
+  active_claims: vec text;
+  daily_assignments: nat32;
+  last_assignment_date: nat64;
+  max_daily_assignments: nat32;
+};
+
+type PenaltyType = variant {
+  Warning;
+  ReputationDeduction;
+  TemporarySuspension;
+  WorkloadReduction;
+  QualityReview;
+};
+
+type PenaltySeverity = variant {
+  Minor;
+  Moderate;
+  Severe;
+  Critical;
+};
+
+type PenaltyRecord = record {
+  aletheian_id: text;
+  penalty_type: PenaltyType;
+  reason: text;
+  severity: PenaltySeverity;
+  applied_at: nat64;
+  reputation_impact: float64;
+  expires_at: opt nat64;
+};
+
+type ApiError = record {
+  code: nat32;
+  message: text;
+};
+
+type Result_AletheianProfile = variant {
+  Ok: AletheianProfile;
+  Err: ApiError;
+};
+
+type Result_String = variant {
+  Ok: text;
+  Err: ApiError;
+};
+
+type Result_WorkloadTracker = variant {
+  Ok: WorkloadTracker;
+  Err: ApiError;
+};
+
+type Result_PenaltyRecord = variant {
+  Ok: PenaltyRecord;
+  Err: ApiError;
+};
+
+type Result_Unit = variant {
+  Ok;
+  Err: ApiError;
+};
+
+service : {
+  create_aletheian_profile: (text, vec text) -> (Result_AletheianProfile);
+  get_aletheian_profile: (text) -> (Result_AletheianProfile) query;
+  update_aletheian_profile: (AletheianProfile) -> (Result_AletheianProfile);
+  approve_aletheian: (text, bool) -> (Result_AletheianProfile);
+  update_reputation: (text, float64) -> (Result_AletheianProfile);
+  add_warning: (text) -> (Result_AletheianProfile);
+  add_badge: (text, text) -> (Result_AletheianProfile);
+  get_approved_aletheians: () -> (vec AletheianProfile) query;
+  get_pending_aletheians: () -> (vec AletheianProfile) query;
+  request_assignment: (text, ClaimCategory, AssignmentTier, opt text) -> (Result_String);
+  trigger_mini_escalation: (text, float64) -> (Result_String);
+  escalate_to_expert: (text, text) -> (Result_String);
+  get_aletheian_workload: (text) -> (Result_WorkloadTracker) query;
+  set_daily_workload_cap: (text, nat32) -> (Result_Unit);
+  apply_penalty: (text, PenaltyType, text, PenaltySeverity, opt nat64) -> (Result_PenaltyRecord);
+  get_aletheian_penalties: (text) -> (vec PenaltyRecord) query;
+  get_active_penalties: (text) -> (vec PenaltyRecord) query;
+  process_assignment_queue: () -> (nat32);
+}

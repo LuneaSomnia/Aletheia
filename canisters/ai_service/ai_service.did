@@ -1,0 +1,98 @@
+type AIRequestType = variant {
+  GenerateQuestionMirror;
+  SummarizeEvidence;
+  ExtractKeywords;
+  CheckMediaAuthenticity;
+  GenerateLearningScenario;
+  AnalyzeClaim;
+  DetectBias;
+  FactCheck;
+};
+
+type AIRequestStatus = variant {
+  Pending;
+  Processing;
+  Completed;
+  Failed;
+};
+
+type AttributionMetadata = record {
+  model_used: text;
+  api_version: text;
+  tokens_used: opt nat32;
+  processing_time_ms: nat64;
+  confidence_score: opt float64;
+};
+
+type RetryConfig = record {
+  max_retries: nat32;
+  base_delay_ms: nat64;
+  exponential_backoff: bool;
+  retry_on_errors: vec text;
+};
+
+type AIRequest = record {
+  id: text;
+  request_type: AIRequestType;
+  input: text;
+  response: opt text;
+  created_at: nat64;
+  completed_at: opt nat64;
+  status: AIRequestStatus;
+  retry_count: nat32;
+  error_message: opt text;
+  attribution: opt AttributionMetadata;
+};
+
+type ApiError = record {
+  code: nat32;
+  message: text;
+};
+
+type Result_String = variant {
+  Ok: text;
+  Err: ApiError;
+};
+
+type Result_VecString = variant {
+  Ok: vec text;
+  Err: ApiError;
+};
+
+type Result_VecFloat = variant {
+  Ok: vec float32;
+  Err: ApiError;
+};
+
+type Result_JsonValue = variant {
+  Ok: text;
+  Err: ApiError;
+};
+
+type Result_BiasAnalysis = variant {
+  Ok: vec record { text; float64 };
+  Err: ApiError;
+};
+
+type Result_AIRequest = variant {
+  Ok: AIRequest;
+  Err: ApiError;
+};
+
+type Result_Unit = variant {
+  Ok;
+  Err: ApiError;
+};
+
+service : {
+  generate_question_mirror: (text) -> (Result_String);
+  summarize_evidence: (vec text) -> (Result_String);
+  extract_keywords: (text) -> (Result_VecString);
+  generate_learning_scenario: (text, nat8) -> (Result_JsonValue);
+  get_text_embedding: (text) -> (Result_VecFloat);
+  analyze_claim_bias: (text) -> (Result_BiasAnalysis);
+  set_api_key: (text) -> (Result_Unit);
+  set_api_configuration: (opt text, opt RetryConfig) -> (Result_Unit);
+  get_ai_request: (text) -> (Result_AIRequest) query;
+  get_ai_service_stats: () -> (vec record { text; nat32 }) query;
+}

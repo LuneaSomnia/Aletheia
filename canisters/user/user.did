@@ -1,0 +1,149 @@
+type UserRole = variant {
+  User;
+  Aletheian;
+  Admin;
+};
+
+type User = record {
+  id: text;
+  email: text;
+  role: UserRole;
+  created_at: nat64;
+  is_active: bool;
+};
+
+type UserProgress = record {
+  user_id: text;
+  total_xp: nat32;
+  level: nat32;
+  completed_scenarios: vec text;
+  milestones_achieved: vec text;
+  current_streak: nat32;
+  best_streak: nat32;
+};
+
+type ProfileVisibility = variant {
+  Public;
+  FriendsOnly;
+  Private;
+};
+
+type UserPreferences = record {
+  email_notifications: bool;
+  claim_status_updates: bool;
+  weekly_digest: bool;
+  learning_reminders: bool;
+  preferred_categories: vec text;
+  difficulty_preference: nat8;
+};
+
+type PrivacySettings = record {
+  profile_visibility: ProfileVisibility;
+  show_progress_publicly: bool;
+  show_claim_history: bool;
+  allow_direct_messages: bool;
+};
+
+type UserProfile = record {
+  user_id: text;
+  display_name: opt text;
+  bio: opt text;
+  avatar_url: opt text;
+  preferences: UserPreferences;
+  privacy_settings: PrivacySettings;
+  created_at: nat64;
+  last_updated: nat64;
+};
+
+type ReputationEventType = variant {
+  ClaimSubmitted;
+  ClaimVerified;
+  EscalationWon;
+  EscalationLost;
+  LearningMilestone;
+  CommunityContribution;
+  PenaltyApplied;
+};
+
+type ReputationEvent = record {
+  event_type: ReputationEventType;
+  impact: float64;
+  reason: text;
+  timestamp: nat64;
+};
+
+type UserReputationMetrics = record {
+  user_id: text;
+  claim_submission_quality: float64;
+  escalation_success_rate: float64;
+  learning_engagement_score: float64;
+  community_contribution_score: float64;
+  overall_reputation: float64;
+  reputation_history: vec ReputationEvent;
+};
+
+type RoleChange = record {
+  from_role: UserRole;
+  to_role: UserRole;
+  changed_at: nat64;
+  changed_by: text;
+  reason: text;
+};
+
+type RoleLinkage = record {
+  user_id: text;
+  primary_role: UserRole;
+  linked_aletheian_id: opt text;
+  linked_admin_permissions: vec text;
+  role_history: vec RoleChange;
+};
+
+type ApiError = record {
+  code: nat32;
+  message: text;
+};
+
+type Result_User = variant {
+  Ok: User;
+  Err: ApiError;
+};
+
+type Result_UserProgress = variant {
+  Ok: UserProgress;
+  Err: ApiError;
+};
+
+type Result_UserProfile = variant {
+  Ok: UserProfile;
+  Err: ApiError;
+};
+
+type Result_UserReputationMetrics = variant {
+  Ok: UserReputationMetrics;
+  Err: ApiError;
+};
+
+type Result_RoleLinkage = variant {
+  Ok: RoleLinkage;
+  Err: ApiError;
+};
+
+service : {
+  create_user_profile: (User) -> (Result_User);
+  get_user_profile: (text) -> (Result_User) query;
+  update_user_profile: (User) -> (Result_User);
+  get_user_progress: (text) -> (Result_UserProgress) query;
+  update_user_progress: (UserProgress) -> (Result_UserProgress);
+  list_users: (opt nat32, opt nat32) -> (vec User) query;
+  update_detailed_profile: (text, opt text, opt text, opt text, opt UserPreferences, opt PrivacySettings) -> (Result_UserProfile);
+  get_detailed_profile: (text) -> (Result_UserProfile) query;
+  update_user_reputation: (text, ReputationEventType, float64, text) -> (Result_UserReputationMetrics);
+  get_user_reputation_metrics: (text) -> (Result_UserReputationMetrics) query;
+  link_user_to_aletheian: (text, text) -> (Result_RoleLinkage);
+  grant_admin_permissions: (text, vec text, text) -> (Result_RoleLinkage);
+  get_user_role_linkage: (text) -> (Result_RoleLinkage) query;
+  get_users_by_role: (UserRole) -> (vec User) query;
+  get_aletheian_users: () -> (vec record { User; text }) query;
+  get_user_analytics: (text) -> (vec record { text; float64 }) query;
+  get_platform_user_stats: () -> (vec record { text; nat32 }) query;
+}
