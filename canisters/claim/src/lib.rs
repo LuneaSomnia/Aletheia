@@ -155,6 +155,10 @@ fn submit_claim(
 
     let claim_id = generate_claim_id(&user_id);
     
+    // MVP VERSION: Store media URLs directly in canister instead of using IPFS
+    // For MVP, we only support text-based claims with optional media URLs (no actual file uploads)
+    let validated_media_urls = validate_media_urls_for_mvp(&media_urls);
+    
     let claim = Claim {
         id: claim_id.clone(),
         user_id: user_id.clone(),
@@ -162,7 +166,7 @@ fn submit_claim(
         source,
         context,
         category,
-        media_urls,
+        media_urls: validated_media_urls, // Only validated URLs, no actual file storage
         status: ClaimStatus::Submitted,
         created_at: time(),
         assigned_aletheian: None,
@@ -1112,4 +1116,17 @@ fn get_claim_category(claim_id: &str) -> Result<ClaimCategory> {
 
 fn generate_claim_id(user_id: &str) -> String {
     format!("claim_{}_{}", user_id, time())
+}
+
+// MVP VERSION: Validate media URLs for MVP (only URL validation, no file upload)
+fn validate_media_urls_for_mvp(media_urls: &[String]) -> Vec<String> {
+    media_urls
+        .iter()
+        .filter(|url| {
+            // Basic URL validation for MVP
+            url.starts_with("http://") || url.starts_with("https://")
+        })
+        .take(5) // Limit to 5 media URLs for MVP
+        .cloned()
+        .collect()
 }

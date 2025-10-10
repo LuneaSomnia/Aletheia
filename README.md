@@ -5,7 +5,7 @@ Aletheia is a decentralized fact-checking platform built on the Internet Compute
 ## 🌟 Features
 
 ### For Users
-- **Claim Submission**: Submit claims with context, sources, and media for verification
+- **Claim Submission**: Submit text-based claims with context and sources for verification *(MVP: Media upload features coming soon)*
 - **Real-time Tracking**: Monitor the progress of your claims through the verification process
 - **Transparent Results**: Access detailed verdicts with evidence and reasoning
 - **Escalation System**: Challenge verdicts through a structured escalation process
@@ -13,7 +13,7 @@ Aletheia is a decentralized fact-checking platform built on the Internet Compute
 
 ### For Aletheians (Fact-checkers)
 - **Professional Dashboard**: Manage assigned claims and track performance metrics
-- **Evidence Analysis Tools**: AI-powered tools for research and verification
+- **Evidence Analysis Tools**: AI-powered tools for research and verification *(MVP: Text-based analysis only)*
 - **Reputation System**: Build credibility through accurate fact-checking
 - **Financial Rewards**: Earn payments for quality verification work
 - **Specialization Areas**: Focus on specific domains of expertise

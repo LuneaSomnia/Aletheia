@@ -79,6 +79,35 @@ export default function AletheianAboutPage() {
         </div>
       </section>
 
+      {/* MVP Notice Section */}
+      <section className="py-12 px-6">
+        <div className="max-w-4xl mx-auto">
+          <motion.div
+            className="p-6 bg-amber-50 border border-amber-200 rounded-xl"
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.6 }}
+          >
+            <div className="flex items-start">
+              <Target className="h-6 w-6 text-amber-600 mt-1 mr-4 flex-shrink-0" />
+              <div>
+                <h3 className="text-lg font-semibold text-amber-800 mb-2">
+                  MVP Launch - Current Capabilities
+                </h3>
+                <p className="text-amber-700 mb-3">
+                  Aletheia is currently in MVP mode. We're starting with text-based claim verification while developing advanced features.
+                </p>
+                <div className="space-y-2 text-sm text-amber-700">
+                  <p><strong>Available Now:</strong> Text-based claim verification, evidence analysis, reputation building</p>
+                  <p><strong>Coming Soon:</strong> Image and video analysis, advanced AI tools, enhanced media processing</p>
+                  <p><strong>Timeline:</strong> Advanced features will be rolled out as our AI models reach production readiness</p>
+                </div>
+              </div>
+            </div>
+          </motion.div>
+        </div>
+      </section>
+
       {/* Benefits Section */}
       <section className="py-20 px-6 bg-white/50">
         <div className="max-w-7xl mx-auto">

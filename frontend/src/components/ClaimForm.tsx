@@ -12,6 +12,7 @@ interface ClaimFormProps {
   onSubmit: (claimData: ClaimFormData) => Promise<void>
   isLoading?: boolean
   setCurrentClaim?: (claim: string) => void
+  onFileUploadAttempt?: () => void
 }
 
 interface ClaimFormData {
@@ -22,7 +23,7 @@ interface ClaimFormData {
   mediaUrls: string[]
 }
 
-export default function ClaimForm({ onSubmit, isLoading = false }: ClaimFormProps) {
+export default function ClaimForm({ onSubmit, isLoading = false, onFileUploadAttempt }: ClaimFormProps) {
   const [formData, setFormData] = useState<ClaimFormData>({
     content: '',
     source: '',
@@ -209,19 +210,39 @@ export default function ClaimForm({ onSubmit, isLoading = false }: ClaimFormProp
           />
         </div>
 
-        {/* Media URLs */}
+        {/* Media URLs - MVP VERSION */}
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-2">
             <Upload className="inline h-4 w-4 mr-1" />
-            Media URLs (Optional)
+            Media URLs (Optional) - MVP Mode
           </label>
+          
+          {/* MVP Notice */}
+          <div className="mb-4 p-4 bg-amber-50 border border-amber-200 rounded-lg">
+            <div className="flex items-start">
+              <AlertCircle className="h-5 w-5 text-amber-600 mt-0.5 mr-3 flex-shrink-0" />
+              <div className="text-sm">
+                <p className="font-medium text-amber-800 mb-1">
+                  Media Upload Features Under Development
+                </p>
+                <p className="text-amber-700">
+                  For the MVP version, we only support text-based claims with optional media URLs. 
+                  Image and video upload features are currently being developed and will be available in a future update.
+                </p>
+                <p className="text-amber-700 mt-2">
+                  You can still provide URLs to existing images/videos for reference, but file uploads are not available yet.
+                </p>
+              </div>
+            </div>
+          </div>
+          
           <div className="flex gap-2 mb-2">
             <input
               type="url"
               value={mediaUrl}
               onChange={(e) => setMediaUrl(e.target.value)}
               className="input-field flex-1"
-              placeholder="https://example.com/image.jpg"
+              placeholder="https://example.com/image.jpg (URL only, no file upload)"
               disabled={isLoading}
             />
             <button
@@ -230,16 +251,34 @@ export default function ClaimForm({ onSubmit, isLoading = false }: ClaimFormProp
               disabled={!mediaUrl.trim() || !isValidUrl(mediaUrl) || isLoading}
               className="px-4 py-2 bg-secondary-500 text-white rounded-lg hover:bg-secondary-600 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              Add
+              Add URL
+            </button>
+          </div>
+          
+          {/* File Upload Button - Triggers MVP Notification */}
+          <div className="mb-2">
+            <button
+              type="button"
+              onClick={onFileUploadAttempt}
+              disabled={isLoading}
+              className="w-full px-4 py-2 border-2 border-dashed border-gray-300 rounded-lg text-gray-600 hover:border-primary-400 hover:text-primary-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <div className="flex items-center justify-center">
+                <Upload className="h-4 w-4 mr-2" />
+                <span>Click to Upload Image/Video (Coming Soon)</span>
+              </div>
             </button>
           </div>
           
           {formData.mediaUrls.length > 0 && (
             <div className="space-y-2">
+              <p className="text-xs text-gray-500 mb-2">
+                Added media URLs (MVP mode - URLs only, no file uploads):
+              </p>
               {formData.mediaUrls.map((url, index) => (
                 <motion.div
                   key={index}
-                  className="flex items-center justify-between bg-gray-50 p-2 rounded-lg"
+                  className="flex items-center justify-between bg-gray-50 p-2 rounded-lg border-l-4 border-amber-400"
                   initial={{ opacity: 0, scale: 0.95 }}
                   animate={{ opacity: 1, scale: 1 }}
                 >

@@ -238,6 +238,29 @@ export default function CurrentClaimPage() {
           </div>
         </motion.div>
 
+        {/* MVP Notice for Aletheians */}
+        <motion.div
+          className="mb-8"
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6, delay: 0.2 }}
+        >
+          <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
+            <div className="flex items-start">
+              <Target className="h-5 w-5 text-blue-600 mt-0.5 mr-3 flex-shrink-0" />
+              <div className="text-sm">
+                <p className="font-medium text-blue-800 mb-1">
+                  MVP Mode - Media Processing Limited
+                </p>
+                <p className="text-blue-700">
+                  For the MVP version, you can review text-based claims and media URLs provided by users. 
+                  Advanced image and video analysis features are under development and will be available in future updates.
+                </p>
+              </div>
+            </div>
+          </div>
+        </motion.div>
+
         <div className="grid lg:grid-cols-3 gap-8">
           {/* Main Content */}
           <div className="lg:col-span-2 space-y-8">

@@ -50,7 +50,7 @@ enum AIRequestType {
     GenerateQuestionMirror,
     SummarizeEvidence,
     ExtractKeywords,
-    CheckMediaAuthenticity,
+    // CheckMediaAuthenticity, // COMMENTED OUT FOR MVP - Image/Video recognition features reserved for future development
     GenerateLearningScenario,
     GenerateEmbedding,
     AnalyzeClaim,

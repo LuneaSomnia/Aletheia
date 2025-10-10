@@ -113,7 +113,10 @@ fn post_upgrade() {
 }
 
 // Enhanced Upload with Full Pinning Flow
+// COMMENTED OUT FOR MVP - IPFS storage features reserved for future development
+// All media storage will be handled on-canister for the MVP stage
 
+/*
 #[update]
 fn set_ipfs_api_key(key: String) -> Result<()> {
     let caller = ic_cdk::caller();
@@ -600,48 +603,105 @@ fn get_upload(upload_id: String) -> Result<IPFSUpload> {
         }),
     }
 }
+*/
 
-#[query]
-fn get_user_uploads(user_id: String) -> Vec<IPFSUpload> {
-    IPFS_UPLOADS.with(|uploads| {
-        uploads
-            .borrow()
-            .iter()
-            .filter(|(_, upload)| upload.uploaded_by == user_id)
-            .map(|(_, upload)| upload)
-            .collect()
+// MVP VERSION - IPFS features disabled
+// All functions below return appropriate error messages indicating the feature is under development
+
+#[update]
+fn set_ipfs_api_key(_key: String) -> Result<()> {
+    Err(ApiError {
+        code: 503,
+        message: "IPFS features are currently under development for the MVP. Please use text-based claims only.".to_string(),
+    })
+}
+
+#[update]
+async fn upload_to_ipfs_with_pinning(
+    _filename: String,
+    _content: Vec<u8>,
+    _content_type: String,
+    _claim_id: Option<String>,
+    _metadata: Option<HashMap<String, String>>,
+) -> Result<IPFSUpload> {
+    Err(ApiError {
+        code: 503,
+        message: "Media upload features are currently under development for the MVP. Please use text-based claims only.".to_string(),
+    })
+}
+
+#[update]
+async fn upload_to_ipfs(
+    _filename: String,
+    _content: Vec<u8>,
+    _content_type: String,
+) -> Result<IPFSUpload> {
+    Err(ApiError {
+        code: 503,
+        message: "Media upload features are currently under development for the MVP. Please use text-based claims only.".to_string(),
+    })
+}
+
+#[update]
+async fn batch_upload_to_ipfs(
+    _files: Vec<(String, Vec<u8>, String)>,
+    _claim_id: Option<String>,
+) -> Result<Vec<IPFSUpload>> {
+    Err(ApiError {
+        code: 503,
+        message: "Media upload features are currently under development for the MVP. Please use text-based claims only.".to_string(),
     })
 }
 
 #[query]
-fn get_uploads_by_claim(claim_id: String) -> Vec<IPFSUpload> {
-    IPFS_UPLOADS.with(|uploads| {
-        uploads
-            .borrow()
-            .iter()
-            .filter(|(_, upload)| upload.claim_id.as_ref() == Some(&claim_id))
-            .map(|(_, upload)| upload)
-            .collect()
+fn get_upload(_upload_id: String) -> Result<IPFSUpload> {
+    Err(ApiError {
+        code: 503,
+        message: "IPFS features are currently under development for the MVP.".to_string(),
     })
+}
+
+#[query]
+fn get_large_file_chunks(_file_id: String) -> Result<Vec<LargeFileChunk>> {
+    Err(ApiError {
+        code: 503,
+        message: "IPFS features are currently under development for the MVP.".to_string(),
+    })
+}
+
+#[query]
+fn get_file_download_url(_cid: String) -> String {
+    "IPFS features are currently under development for the MVP.".to_string()
+}
+
+#[update]
+fn set_ipfs_gateway_url(_gateway_url: String) -> Result<()> {
+    Err(ApiError {
+        code: 503,
+        message: "IPFS features are currently under development for the MVP.".to_string(),
+    })
+}
+
+#[query]
+fn get_user_uploads(_user_id: String) -> Vec<IPFSUpload> {
+    // Return empty vector for MVP - IPFS features disabled
+    vec![]
+}
+
+#[query]
+fn get_uploads_by_claim(_claim_id: String) -> Vec<IPFSUpload> {
+    // Return empty vector for MVP - IPFS features disabled
+    vec![]
 }
 
 #[query]
 fn get_ipfs_stats() -> HashMap<String, u32> {
     let mut stats = HashMap::new();
-    
-    let all_uploads: Vec<IPFSUpload> = IPFS_UPLOADS.with(|uploads| {
-        uploads.borrow().iter().map(|(_, upload)| upload).collect()
-    });
-    
-    stats.insert("total_uploads".to_string(), all_uploads.len() as u32);
-    stats.insert("pinned_files".to_string(), 
-        all_uploads.iter().filter(|u| u.pinned).count() as u32);
-    stats.insert("total_size_bytes".to_string(), 
-        all_uploads.iter().map(|u| u.size).sum::<u64>() as u32);
-    
-    let large_files = LARGE_FILE_CHUNKS.with(|chunks| chunks.borrow().len());
-    stats.insert("large_files".to_string(), large_files as u32);
-    
+    stats.insert("total_uploads".to_string(), 0);
+    stats.insert("pinned_files".to_string(), 0);
+    stats.insert("total_size_bytes".to_string(), 0);
+    stats.insert("large_files".to_string(), 0);
+    stats.insert("mvp_mode".to_string(), 1); // Indicate MVP mode is active
     stats
 }
 

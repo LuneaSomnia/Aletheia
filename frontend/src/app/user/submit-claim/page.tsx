@@ -8,6 +8,7 @@ import Link from 'next/link'
 import ClaimForm from '@/components/ClaimForm'
 import QuestionMirror from '@/components/QuestionMirror'
 import GlassCard from '@/components/GlassCard'
+import MVPNotification from '@/components/MVPNotification'
 import { useAuth, useNotifications } from '@/state/hooks'
 import { claimClient } from '@/services/claim'
 
@@ -18,6 +19,7 @@ export default function SubmitClaimPage() {
   const [isLoading, setIsLoading] = useState(false)
   const [submittedClaim, setSubmittedClaim] = useState<any>(null)
   const [currentClaim, setCurrentClaim] = useState('')
+  const [showMVPNotification, setShowMVPNotification] = useState(false)
 
   const handleSubmitClaim = async (claimData: any) => {
     if (!user) {
@@ -51,6 +53,19 @@ export default function SubmitClaimPage() {
       )
     } finally {
       setIsLoading(false)
+    }
+  }
+
+  const handleFileUploadAttempt = () => {
+    setShowMVPNotification(true)
+  }
+
+  const handleRedirectToTextClaim = () => {
+    setShowMVPNotification(false)
+    // Focus on the claim content textarea
+    const textarea = document.getElementById('content') as HTMLTextAreaElement
+    if (textarea) {
+      textarea.focus()
     }
   }
 
@@ -193,11 +208,12 @@ export default function SubmitClaimPage() {
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.6, delay: 0.1 }}
           >
-            <ClaimForm 
-              onSubmit={handleSubmitClaim}
-              isLoading={isLoading}
-              setCurrentClaim={setCurrentClaim}
-            />
+                <ClaimForm
+                  onSubmit={handleSubmitClaim}
+                  isLoading={isLoading}
+                  setCurrentClaim={setCurrentClaim}
+                  onFileUploadAttempt={handleFileUploadAttempt}
+                />
           </motion.div>
 
           {/* Question Mirror & Guidelines */}
@@ -266,6 +282,13 @@ export default function SubmitClaimPage() {
           </div>
         </div>
       </div>
+
+      {/* MVP Notification Modal */}
+      <MVPNotification
+        isOpen={showMVPNotification}
+        onClose={() => setShowMVPNotification(false)}
+        onRedirectToTextClaim={handleRedirectToTextClaim}
+      />
     </div>
   )
 }
