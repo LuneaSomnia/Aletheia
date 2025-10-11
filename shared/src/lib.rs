@@ -29,15 +29,77 @@ pub struct AletheianProfile {
     pub warnings: u32,
     pub is_approved: bool,
     pub stripe_account_id: Option<String>,
+    // Additional fields for sophisticated selection
+    pub location: String,
+    pub is_online: bool,
+    pub daily_max_claims: u32,
+    pub daily_claims_assigned: u32,
+    pub last_assignment_date: u64,
+    pub is_currently_working: bool,
+    pub current_claim_id: Option<String>,
+    pub expertise_badges: Vec<String>, // Category-specific expertise
+    pub rp_points: u32, // Reputation Points for ranking
 }
 
 #[derive(CandidType, Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub enum AletheianRank {
-    Novice,
-    Apprentice,
-    Journeyman,
-    Expert,
-    Master,
+    Junior,    // 0 - 749 RP
+    Senior,    // 750 - 1999 RP 
+    Expert,    // 2000 - 4999 RP
+}
+
+#[derive(CandidType, Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub enum AssignmentTier {
+    Initial,
+    MiniEscalation,
+    Escalation,
+}
+
+#[derive(CandidType, Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub enum ClaimComplexity {
+    Low,      // +0 RP
+    Medium,   // +5 RP
+    High,     // +10 RP
+}
+
+#[derive(CandidType, Serialize, Deserialize, Clone, Debug)]
+pub struct ClaimAssignment {
+    pub claim_id: String,
+    pub aletheian_id: String,
+    pub tier: AssignmentTier,
+    pub assigned_at: u64,
+    pub deadline: u64,
+    pub auto_assigned: bool,
+}
+
+#[derive(CandidType, Serialize, Deserialize, Clone, Debug)]
+pub struct AletheianSelectionCriteria {
+    pub required_rank: Option<AletheianRank>,
+    pub preferred_location: Option<String>,
+    pub exclude_locations: Vec<String>,
+    pub require_expertise_badge: Option<String>,
+    pub max_workload: u32,
+    pub min_accuracy_rate: f64,
+    pub exclude_currently_working: bool,
+}
+
+#[derive(CandidType, Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub enum FlaggingStatus {
+    UnderReview,
+    Resolved,
+    Dismissed,
+}
+
+#[derive(CandidType, Serialize, Deserialize, Clone, Debug)]
+pub struct FlaggingInfo {
+    pub claim_id: String,
+    pub user_id: String,
+    pub flag_reason: String,
+    pub suggested_verdict: Option<String>,
+    pub evidence: Option<String>,
+    pub flagged_at: u64,
+    pub status: FlaggingStatus,
+    pub assigned_experts: Vec<String>,
 }
 
 #[derive(CandidType, Serialize, Deserialize, Clone, Debug)]

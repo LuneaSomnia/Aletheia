@@ -1,9 +1,7 @@
 type AletheianRank = variant {
-  Novice;
-  Apprentice;
-  Journeyman;
+  Junior;
+  Senior;
   Expert;
-  Master;
 };
 
 type AletheianProfile = record {
@@ -17,6 +15,15 @@ type AletheianProfile = record {
   warnings: nat32;
   is_approved: bool;
   stripe_account_id: opt text;
+  location: text;
+  is_online: bool;
+  daily_max_claims: nat32;
+  daily_claims_assigned: nat32;
+  last_assignment_date: nat64;
+  is_currently_working: bool;
+  current_claim_id: opt text;
+  expertise_badges: vec text;
+  rp_points: nat32;
 };
 
 type AssignmentTier = variant {
@@ -84,6 +91,11 @@ type Result_String = variant {
   Err: ApiError;
 };
 
+type Result_VecString = variant {
+  Ok: vec text;
+  Err: ApiError;
+};
+
 type Result_WorkloadTracker = variant {
   Ok: WorkloadTracker;
   Err: ApiError;
@@ -118,4 +130,6 @@ service : {
   get_aletheian_penalties: (text) -> (vec PenaltyRecord) query;
   get_active_penalties: (text) -> (vec PenaltyRecord) query;
   process_assignment_queue: () -> (nat32);
+  select_three_aletheians_for_claim: (text, ClaimCategory, AssignmentTier, opt text) -> (Result_VecString);
+  replace_declined_aletheian: (text, text, ClaimCategory, AssignmentTier) -> (Result_String);
 }

@@ -124,8 +124,8 @@ async fn request_assignment(
     priority: Option<AssignmentPriority>,
 ) -> Result<String> {
     let required_rank = match tier {
-        AssignmentTier::Initial => AletheianRank::Apprentice,
-        AssignmentTier::MiniEscalation => AletheianRank::Journeyman,
+        AssignmentTier::Initial => AletheianRank::Junior, // MVP: All ranks can handle text claims
+        AssignmentTier::MiniEscalation => AletheianRank::Senior,
         AssignmentTier::Escalation => AletheianRank::Expert,
     };
 
@@ -485,13 +485,285 @@ async fn escalate_to_expert(
 
 // Helper functions
 
-fn is_rank_sufficient(aletheian_rank: &AletheianRank, required_rank: &AletheianRank) -> bool {
+// SOPHISTICATED 3-ALETHEIAN SELECTION SYSTEM
+// Based on the detailed requirements from the description
+
+#[update]
+async fn select_three_aletheians_for_claim(
+    claim_id: String,
+    category: ClaimCategory,
+    tier: AssignmentTier,
+    claim_location: Option<String>,
+) -> Result<Vec<String>> {
+    ic_cdk::println!("Selecting 3 Aletheians for claim {} with tier {:?}", claim_id, tier);
+    
+    let criteria = build_selection_criteria(&tier, &category, claim_location).await;
+    let available_aletheians = get_qualified_aletheians_for_criteria(&criteria).await?;
+    
+    if available_aletheians.len() < 3 {
+        return Err(ApiError {
+            code: 503,
+            message: format!("Insufficient qualified Aletheians available. Found {}, need 3", available_aletheians.len()),
+        });
+    }
+    
+    // Implement the sophisticated selection logic from the description
+    let selected_aletheians = select_optimal_three_aletheians(&available_aletheians, &criteria, &claim_id).await?;
+    
+    ic_cdk::println!("Selected Aletheians: {:?}", selected_aletheians);
+    Ok(selected_aletheians)
+}
+
+async fn build_selection_criteria(
+    tier: &AssignmentTier,
+    category: &ClaimCategory,
+    claim_location: Option<String>,
+) -> shared::AletheianSelectionCriteria {
+    match tier {
+        AssignmentTier::Initial => {
+            // Initial verification: 1 from geographical area, 2 from different locations
+            shared::AletheianSelectionCriteria {
+                required_rank: None, // MVP: All ranks can handle text claims
+                preferred_location: claim_location.clone(),
+                exclude_locations: Vec::new(),
+                require_expertise_badge: None,
+                max_workload: 3, // Maximum 3 active claims
+                min_accuracy_rate: 0.6,
+                exclude_currently_working: false,
+            }
+        },
+        AssignmentTier::MiniEscalation => {
+            // Mini-escalation: Senior Aletheians with expertise badges
+            shared::AletheianSelectionCriteria {
+                required_rank: Some(shared::AletheianRank::Senior),
+                preferred_location: None,
+                exclude_locations: Vec::new(),
+                require_expertise_badge: Some(format!("{:?}", category)),
+                max_workload: 2,
+                min_accuracy_rate: 0.8,
+                exclude_currently_working: false,
+            }
+        },
+        AssignmentTier::Escalation => {
+            // Major escalation: Expert Aletheians with specific expertise
+            shared::AletheianSelectionCriteria {
+                required_rank: Some(shared::AletheianRank::Expert),
+                preferred_location: None,
+                exclude_locations: Vec::new(),
+                require_expertise_badge: Some(format!("{:?}", category)),
+                max_workload: 1,
+                min_accuracy_rate: 0.9,
+                exclude_currently_working: false,
+            }
+        }
+    }
+}
+
+async fn get_qualified_aletheians_for_criteria(
+    criteria: &shared::AletheianSelectionCriteria,
+) -> Result<Vec<shared::AletheianProfile>> {
+    let all_profiles: Vec<shared::AletheianProfile> = ALETHEIAN_PROFILES.with(|profiles| {
+        profiles.borrow().iter().map(|(_, profile)| profile).collect()
+    });
+    
+    let qualified: Vec<shared::AletheianProfile> = all_profiles
+        .into_iter()
+        .filter(|profile| {
+            // Basic qualification checks
+            profile.is_approved &&
+            profile.is_online &&
+            profile.warnings < 5 &&
+            profile.accuracy_rate >= criteria.min_accuracy_rate &&
+            profile.daily_claims_assigned < profile.daily_max_claims &&
+            profile.daily_claims_assigned <= criteria.max_workload
+        })
+        .filter(|profile| {
+            // Rank requirement
+            if let Some(required_rank) = &criteria.required_rank {
+                is_rank_sufficient(&profile.rank, required_rank)
+            } else {
+                true
+            }
+        })
+        .filter(|profile| {
+            // Expertise badge requirement
+            if let Some(required_badge) = &criteria.require_expertise_badge {
+                profile.expertise_badges.contains(required_badge) ||
+                profile.specializations.iter().any(|spec| spec == required_badge)
+            } else {
+                true
+            }
+        })
+        .filter(|profile| {
+            // Location filtering
+            if !criteria.exclude_locations.is_empty() {
+                !criteria.exclude_locations.contains(&profile.location)
+            } else {
+                true
+            }
+        })
+        .filter(|profile| {
+            // Currently working filter
+            if criteria.exclude_currently_working {
+                !profile.is_currently_working
+            } else {
+                true
+            }
+        })
+        .collect();
+    
+    Ok(qualified)
+}
+
+async fn select_optimal_three_aletheians(
+    available_aletheians: &[shared::AletheianProfile],
+    criteria: &shared::AletheianSelectionCriteria,
+    claim_id: &str,
+) -> Result<Vec<String>> {
+    let mut selected = Vec::new();
+    let mut remaining_aletheians = available_aletheians.to_vec();
+    
+    // Strategy: 1 from geographical area (if applicable), 2 from different locations for objectivity
+    if let Some(preferred_location) = &criteria.preferred_location {
+        // First: Try to select one from the geographical area
+        if let Some(local_aletheian) = find_best_aletheian_in_location(&remaining_aletheians, preferred_location) {
+            selected.push(local_aletheian.user_id.clone());
+            remaining_aletheians.retain(|a| a.user_id != local_aletheian.user_id);
+            ic_cdk::println!("Selected local Aletheian: {} from {}", local_aletheian.user_id, local_aletheian.location);
+        }
+    }
+    
+    // Select remaining Aletheians from different locations for objectivity
+    while selected.len() < 3 && !remaining_aletheians.is_empty() {
+        let best_aletheian = select_best_remaining_aletheian(&remaining_aletheians, &selected, criteria);
+        selected.push(best_aletheian.user_id.clone());
+        remaining_aletheians.retain(|a| a.user_id != best_aletheian.user_id);
+        ic_cdk::println!("Selected Aletheian: {} from {}", best_aletheian.user_id, best_aletheian.location);
+    }
+    
+    if selected.len() != 3 {
+        return Err(ApiError {
+            code: 500,
+            message: "Failed to select exactly 3 Aletheians".to_string(),
+        });
+    }
+    
+    Ok(selected)
+}
+
+fn find_best_aletheian_in_location(
+    aletheians: &[shared::AletheianProfile],
+    location: &str,
+) -> Option<&shared::AletheianProfile> {
+    aletheians
+        .iter()
+        .filter(|a| a.location == location)
+        .max_by(|a, b| {
+            // Prioritize by accuracy, then reputation, then lower workload
+            a.accuracy_rate.partial_cmp(&b.accuracy_rate)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| b.reputation_score.partial_cmp(&a.reputation_score).unwrap_or(std::cmp::Ordering::Equal))
+                .then_with(|| a.daily_claims_assigned.cmp(&b.daily_claims_assigned))
+        })
+}
+
+fn select_best_remaining_aletheian(
+    aletheians: &[shared::AletheianProfile],
+    already_selected: &[String],
+    criteria: &shared::AletheianSelectionCriteria,
+) -> &shared::AletheianProfile {
+    aletheians
+        .iter()
+        .filter(|a| !already_selected.contains(&a.user_id))
+        .max_by(|a, b| {
+            // Multi-factor scoring system
+            let score_a = calculate_aletheian_selection_score(a, criteria);
+            let score_b = calculate_aletheian_selection_score(b, criteria);
+            score_a.partial_cmp(&score_b).unwrap_or(std::cmp::Ordering::Equal)
+        })
+        .expect("At least one Aletheian should be available")
+}
+
+fn calculate_aletheian_selection_score(
+    aletheian: &shared::AletheianProfile,
+    criteria: &shared::AletheianSelectionCriteria,
+) -> f64 {
+    let mut score = 0.0;
+    
+    // Accuracy rate (40% weight)
+    score += aletheian.accuracy_rate * 0.4;
+    
+    // Reputation score (25% weight)
+    score += (aletheian.reputation_score / 1000.0) * 0.25;
+    
+    // Workload balance (20% weight) - lower workload = higher score
+    let workload_ratio = aletheian.daily_claims_assigned as f64 / aletheian.daily_max_claims as f64;
+    score += (1.0 - workload_ratio) * 0.2;
+    
+    // Expertise bonus (10% weight)
+    if let Some(required_badge) = &criteria.require_expertise_badge {
+        if aletheian.expertise_badges.contains(required_badge) {
+            score += 0.1;
+        }
+    }
+    
+    // RP points bonus (5% weight)
+    score += (aletheian.rp_points as f64 / 5000.0) * 0.05;
+    
+    score
+}
+
+// REPLACEMENT LOGIC FOR DECLINED CLAIMS
+#[update]
+async fn replace_declined_aletheian(
+    claim_id: String,
+    declined_aletheian_id: String,
+    category: ClaimCategory,
+    tier: AssignmentTier,
+) -> Result<String> {
+    ic_cdk::println!("Replacing declined Aletheian {} for claim {}", declined_aletheian_id, claim_id);
+    
+    // Get current assignments for this claim
+    let current_assignments = get_claim_assignments(&claim_id).await?;
+    let excluded_ids: Vec<String> = current_assignments
+        .iter()
+        .map(|a| a.aletheian_id.clone())
+        .collect();
+    
+    // Build criteria excluding already assigned Aletheians
+    let mut criteria = build_selection_criteria(&tier, &category, None).await;
+    
+    // Find a replacement Aletheian
+    let available_aletheians = get_qualified_aletheians_for_criteria(&criteria).await?;
+    let available_aletheians: Vec<shared::AletheianProfile> = available_aletheians
+        .into_iter()
+        .filter(|a| !excluded_ids.contains(&a.user_id))
+        .collect();
+    
+    if available_aletheians.is_empty() {
+        return Err(ApiError {
+            code: 503,
+            message: "No replacement Aletheians available".to_string(),
+        });
+    }
+    
+    let replacement = select_best_remaining_aletheian(&available_aletheians, &excluded_ids, &criteria);
+    
+    ic_cdk::println!("Selected replacement Aletheian: {}", replacement.user_id);
+    Ok(replacement.user_id.clone())
+}
+
+async fn get_claim_assignments(claim_id: &str) -> Result<Vec<shared::ClaimAssignment>> {
+    // This would typically query the claim canister for current assignments
+    // For now, return empty vector as placeholder
+    Ok(Vec::new())
+}
+
+fn is_rank_sufficient(aletheian_rank: &shared::AletheianRank, required_rank: &shared::AletheianRank) -> bool {
     let rank_order = [
-        AletheianRank::Novice,
-        AletheianRank::Apprentice,
-        AletheianRank::Journeyman,
-        AletheianRank::Expert,
-        AletheianRank::Master,
+        shared::AletheianRank::Junior,    // 0 - 749 RP
+        shared::AletheianRank::Senior,    // 750 - 1999 RP 
+        shared::AletheianRank::Expert,    // 2000 - 4999 RP
     ];
     
     let aletheian_level = rank_order.iter().position(|r| r == aletheian_rank).unwrap_or(0);
@@ -600,11 +872,21 @@ fn create_aletheian_profile(
         reputation_score: 0.0,
         total_claims_processed: 0,
         accuracy_rate: 0.0,
-        rank: AletheianRank::Novice,
+        rank: AletheianRank::Junior,
         badges: Vec::new(),
         warnings: 0,
         is_approved: false, // Requires admin approval
         stripe_account_id: None,
+        // New fields for sophisticated selection
+        location: "Unknown".to_string(),
+        is_online: false,
+        daily_max_claims: 10,
+        daily_claims_assigned: 0,
+        last_assignment_date: 0,
+        is_currently_working: false,
+        current_claim_id: None,
+        expertise_badges: Vec::new(),
+        rp_points: 0,
     };
 
     ALETHEIAN_PROFILES.with(|profiles| {
@@ -673,8 +955,8 @@ fn update_reputation(user_id: String, score_delta: f64) -> Result<AletheianProfi
     profile.reputation_score += score_delta;
     profile.total_claims_processed += 1;
     
-    // Update rank based on reputation score
-    profile.rank = calculate_rank(profile.reputation_score);
+    // Update rank based on RP points
+    profile.rank = calculate_rank(profile.rp_points);
 
     ALETHEIAN_PROFILES.with(|profiles| {
         profiles.borrow_mut().insert(user_id, profile.clone());
@@ -747,12 +1029,10 @@ fn get_pending_aletheians() -> Vec<AletheianProfile> {
     })
 }
 
-fn calculate_rank(reputation_score: f64) -> AletheianRank {
-    match reputation_score {
-        score if score >= 1000.0 => AletheianRank::Master,
-        score if score >= 500.0 => AletheianRank::Expert,
-        score if score >= 200.0 => AletheianRank::Journeyman,
-        score if score >= 50.0 => AletheianRank::Apprentice,
-        _ => AletheianRank::Novice,
+fn calculate_rank(rp_points: u32) -> shared::AletheianRank {
+    match rp_points {
+        points if points >= 2000 => shared::AletheianRank::Expert,    // 2000 - 4999 RP
+        points if points >= 750 => shared::AletheianRank::Senior,    // 750 - 1999 RP 
+        _ => shared::AletheianRank::Junior,                          // 0 - 749 RP
     }
 }

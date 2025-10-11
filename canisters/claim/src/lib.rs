@@ -77,15 +77,21 @@ thread_local! {
         )
     );
 
-    static CONTENT_HASHES: RefCell<StableBTreeMap<String, Vec<String>, Memory>> = RefCell::new(
+    static FLAGGINGS: RefCell<StableBTreeMap<String, shared::FlaggingInfo, Memory>> = RefCell::new(
         StableBTreeMap::init(
             MEMORY_MANAGER.with(|m| m.borrow().get(MemoryId::new(5))),
         )
     );
 
-    static ESCALATION_HOOKS: RefCell<StableBTreeMap<String, Vec<String>, Memory>> = RefCell::new(
+    static CONTENT_HASHES: RefCell<StableBTreeMap<String, Vec<String>, Memory>> = RefCell::new(
         StableBTreeMap::init(
             MEMORY_MANAGER.with(|m| m.borrow().get(MemoryId::new(6))),
+        )
+    );
+
+    static ESCALATION_HOOKS: RefCell<StableBTreeMap<String, Vec<String>, Memory>> = RefCell::new(
+        StableBTreeMap::init(
+            MEMORY_MANAGER.with(|m| m.borrow().get(MemoryId::new(7))),
         )
     );
 }
@@ -204,8 +210,8 @@ fn submit_claim(
         versions.borrow_mut().insert(claim_id.clone(), vec![]);
     });
 
-    // Trigger automatic assignment to tier 1 (initial verification)
-    let _ = auto_assign_claim_tier1(&claim.id, &claim.category);
+    // Trigger automatic assignment to tier 1 (initial verification) with 3 Aletheians
+    let _ = auto_assign_three_aletheians_for_claim(&claim.id, &claim.category).await;
 
     Ok(claim)
 }
@@ -462,41 +468,65 @@ fn is_supported_media_type(url: &str) -> bool {
     supported_extensions.iter().any(|ext| url.to_lowercase().ends_with(ext))
 }
 
-// Enhanced assignment logic with better load balancing
-async fn auto_assign_claim_tier1(claim_id: &str, category: &ClaimCategory) -> Result<()> {
-    let available_aletheians = get_qualified_aletheians_for_tier(
-        AssignmentTier::Initial, 
-        category
-    ).await?;
+// SOPHISTICATED 3-ALETHEIAN ASSIGNMENT SYSTEM
+async fn auto_assign_three_aletheians_for_claim(claim_id: &str, category: &ClaimCategory) -> Result<()> {
+    ic_cdk::println!("Auto-assigning 3 Aletheians for claim {} in category {:?}", claim_id, category);
+    
+    // Call the sophisticated selection system from Aletheian canister
+    let selected_aletheians = ic_cdk::call::<(String, shared::ClaimCategory, shared::AssignmentTier, Option<String>), (Result<Vec<String>>,)>(
+        ic_cdk::export::Principal::from_text("rdmx6-jaaaa-aaaah-qcaiq-cai").unwrap(),
+        "select_three_aletheians_for_claim",
+        (
+            claim_id.to_string(),
+            category.clone(),
+            shared::AssignmentTier::Initial,
+            None, // No specific location preference for now
+        )
+    ).await.map_err(|_| ApiError {
+        code: 500,
+        message: "Failed to select Aletheians".to_string(),
+    })?.0?;
 
-    if available_aletheians.is_empty() {
-        // Queue claim for later assignment
+    if selected_aletheians.len() != 3 {
         return Err(ApiError {
-            code: 503,
-            message: "No qualified aletheians available - claim queued".to_string(),
+            code: 500,
+            message: format!("Expected 3 Aletheians, got {}", selected_aletheians.len()),
         });
     }
 
-    // Enhanced load balancing considering workload, expertise, and performance
-    let selected_aletheian = select_optimal_aletheian(&available_aletheians, category).await?;
+    ic_cdk::println!("Selected 3 Aletheians: {:?}", selected_aletheians);
+
+    // Create assignments for all 3 Aletheians
+    for aletheian_id in selected_aletheians {
+        let assignment = ClaimAssignment {
+            claim_id: claim_id.to_string(),
+            aletheian_id: aletheian_id.clone(),
+            tier: AssignmentTier::Initial,
+            assigned_at: time(),
+            deadline: time() + INITIAL_DEADLINE,
+            auto_assigned: true,
+        };
+        
+        ASSIGNMENTS.with(|assignments| {
+            assignments.borrow_mut().insert(
+                format!("{}_{}", claim_id, aletheian_id), 
+                assignment
+            );
+        });
+        
+        ic_cdk::println!("Assigned claim {} to Aletheian {}", claim_id, aletheian_id);
+    }
     
-    let assignment = ClaimAssignment {
-        claim_id: claim_id.to_string(),
-        aletheian_id: selected_aletheian,
-        tier: AssignmentTier::Initial,
-        assigned_at: time(),
-        deadline: time() + INITIAL_DEADLINE,
-        auto_assigned: true,
-    };
-    
-    ASSIGNMENTS.with(|assignments| {
-        assignments.borrow_mut().insert(claim_id.to_string(), assignment);
-    });
-    
-    // Update claim status
+    // Update claim status to Assigned
     let _ = update_claim_status(claim_id.to_string(), ClaimStatus::Assigned);
     
     Ok(())
+}
+
+// Legacy function for backward compatibility
+async fn auto_assign_claim_tier1(claim_id: &str, category: &ClaimCategory) -> Result<()> {
+    // Redirect to new 3-Aletheian system
+    auto_assign_three_aletheians_for_claim(claim_id, category).await
 }
 
 async fn select_optimal_aletheian(
@@ -854,51 +884,189 @@ async fn auto_assign_claim_tier1(claim_id: &str, category: &ClaimCategory) -> Re
 }
 
 async fn trigger_mini_escalation(claim_id: &str) -> Result<()> {
-    // Assign to tier 2 (peer review) - Journeyman+ aletheians
-    let available_aletheians = get_qualified_aletheians_for_tier(
-        AssignmentTier::MiniEscalation, 
-        &get_claim_category(claim_id)?
-    ).await?;
+    ic_cdk::println!("Triggering mini-escalation for claim {}", claim_id);
+    
+    let category = get_claim_category(claim_id)?;
+    
+    // Select 3 Senior Aletheians for mini-escalation
+    let selected_aletheians = ic_cdk::call::<(String, shared::ClaimCategory, shared::AssignmentTier, Option<String>), (Result<Vec<String>>,)>(
+        ic_cdk::export::Principal::from_text("rdmx6-jaaaa-aaaah-qcaiq-cai").unwrap(),
+        "select_three_aletheians_for_claim",
+        (
+            claim_id.to_string(),
+            category,
+            shared::AssignmentTier::MiniEscalation,
+            None,
+        )
+    ).await.map_err(|_| ApiError {
+        code: 500,
+        message: "Failed to select Senior Aletheians for mini-escalation".to_string(),
+    })?.0?;
 
-    if available_aletheians.is_empty() {
-        // Skip mini-escalation if no qualified aletheians
-        return Ok(());
+    if selected_aletheians.len() != 3 {
+        ic_cdk::println!("Warning: Only {} Senior Aletheians available for mini-escalation", selected_aletheians.len());
+        // Continue with available Aletheians if less than 3
     }
 
-    let selected_aletheian = select_aletheian_by_expertise(&available_aletheians, claim_id).await?;
-    
-    let _ = assign_claim_manual(
-        claim_id.to_string(), 
-        selected_aletheian, 
-        AssignmentTier::MiniEscalation
-    );
+    ic_cdk::println!("Selected {} Senior Aletheians for mini-escalation: {:?}", selected_aletheians.len(), selected_aletheians);
 
+    // Create assignments for all selected Aletheians
+    for aletheian_id in selected_aletheians {
+        let assignment = ClaimAssignment {
+            claim_id: claim_id.to_string(),
+            aletheian_id: aletheian_id.clone(),
+            tier: AssignmentTier::MiniEscalation,
+            assigned_at: time(),
+            deadline: time() + ESCALATION_DEADLINE,
+            auto_assigned: true,
+        };
+        
+        ASSIGNMENTS.with(|assignments| {
+            assignments.borrow_mut().insert(
+                format!("mini_esc_{}_{}", claim_id, aletheian_id), 
+                assignment
+            );
+        });
+        
+        ic_cdk::println!("Assigned mini-escalation claim {} to Senior Aletheian {}", claim_id, aletheian_id);
+    }
+    
+    // Update claim status to Escalated
+    let _ = update_claim_status(claim_id.to_string(), ClaimStatus::Escalated);
+    
     Ok(())
 }
 
 async fn auto_assign_claim_tier3(claim_id: &str, category: &ClaimCategory) -> Result<()> {
-    // Assign to tier 3 (escalation) - Expert+ aletheians
-    let available_aletheians = get_qualified_aletheians_for_tier(
-        AssignmentTier::Escalation, 
-        category
-    ).await?;
+    ic_cdk::println!("Triggering major escalation for claim {}", claim_id);
+    
+    // Select 3 Expert Aletheians for major escalation
+    let selected_aletheians = ic_cdk::call::<(String, shared::ClaimCategory, shared::AssignmentTier, Option<String>), (Result<Vec<String>>,)>(
+        ic_cdk::export::Principal::from_text("rdmx6-jaaaa-aaaah-qcaiq-cai").unwrap(),
+        "select_three_aletheians_for_claim",
+        (
+            claim_id.to_string(),
+            category.clone(),
+            shared::AssignmentTier::Escalation,
+            None,
+        )
+    ).await.map_err(|_| ApiError {
+        code: 500,
+        message: "Failed to select Expert Aletheians for major escalation".to_string(),
+    })?.0?;
 
-    if available_aletheians.is_empty() {
-        return Err(ApiError {
-            code: 503,
-            message: "No qualified senior aletheians available".to_string(),
-        });
+    if selected_aletheians.len() != 3 {
+        ic_cdk::println!("Warning: Only {} Expert Aletheians available for major escalation", selected_aletheians.len());
+        // Continue with available Aletheians if less than 3
     }
 
-    let selected_aletheian = select_aletheian_by_expertise(&available_aletheians, claim_id).await?;
-    
-    let _ = assign_claim_manual(
-        claim_id.to_string(), 
-        selected_aletheian, 
-        AssignmentTier::Escalation
-    );
+    ic_cdk::println!("Selected {} Expert Aletheians for major escalation: {:?}", selected_aletheians.len(), selected_aletheians);
 
+    // Create assignments for all selected Aletheians
+    for aletheian_id in selected_aletheians {
+        let assignment = ClaimAssignment {
+            claim_id: claim_id.to_string(),
+            aletheian_id: aletheian_id.clone(),
+            tier: AssignmentTier::Escalation,
+            assigned_at: time(),
+            deadline: time() + ESCALATION_DEADLINE,
+            auto_assigned: true,
+        };
+        
+        ASSIGNMENTS.with(|assignments| {
+            assignments.borrow_mut().insert(
+                format!("esc_{}_{}", claim_id, aletheian_id), 
+                assignment
+            );
+        });
+        
+        ic_cdk::println!("Assigned major escalation claim {} to Expert Aletheian {}", claim_id, aletheian_id);
+    }
+    
+    // Update claim status to Escalated
+    let _ = update_claim_status(claim_id.to_string(), ClaimStatus::Escalated);
+    
     Ok(())
+}
+
+// FLAGGING CLAIM LOGIC - Expert Aletheian Selection
+#[update]
+async fn flag_claim_verdict(
+    claim_id: String,
+    user_id: String,
+    flag_reason: String,
+    suggested_verdict: Option<String>,
+    evidence: Option<String>,
+) -> Result<String> {
+    ic_cdk::println!("Flagging claim {} by user {} with reason: {}", claim_id, user_id, flag_reason);
+    
+    // Get the claim to determine category
+    let claim = get_claim(claim_id.clone())?;
+    
+    // Select 3 Expert Aletheians with appropriate badges for flagging review
+    let selected_experts = ic_cdk::call::<(String, shared::ClaimCategory, shared::AssignmentTier, Option<String>), (Result<Vec<String>>,)>(
+        ic_cdk::export::Principal::from_text("rdmx6-jaaaa-aaaah-qcaiq-cai").unwrap(),
+        "select_three_aletheians_for_claim",
+        (
+            claim_id.clone(),
+            claim.category.clone(),
+            shared::AssignmentTier::Escalation, // Use escalation tier for expert selection
+            None,
+        )
+    ).await.map_err(|_| ApiError {
+        code: 500,
+        message: "Failed to select Expert Aletheians for flagging review".to_string(),
+    })?.0?;
+
+    if selected_experts.len() != 3 {
+        ic_cdk::println!("Warning: Only {} Expert Aletheians available for flagging review", selected_experts.len());
+    }
+
+    ic_cdk::println!("Selected {} Expert Aletheians for flagging review: {:?}", selected_experts.len(), selected_experts);
+
+    // Create flagging assignments for all selected Expert Aletheians
+    for expert_id in selected_experts {
+        let assignment = ClaimAssignment {
+            claim_id: claim_id.clone(),
+            aletheian_id: expert_id.clone(),
+            tier: AssignmentTier::Escalation, // Flagging uses escalation tier
+            assigned_at: time(),
+            deadline: time() + ESCALATION_DEADLINE,
+            auto_assigned: true,
+        };
+        
+        ASSIGNMENTS.with(|assignments| {
+            assignments.borrow_mut().insert(
+                format!("flag_{}_{}", claim_id, expert_id), 
+                assignment
+            );
+        });
+        
+        ic_cdk::println!("Assigned flagging review for claim {} to Expert Aletheian {}", claim_id, expert_id);
+    }
+    
+    // Update claim status to Flagged
+    let _ = update_claim_status(claim_id.clone(), ClaimStatus::Flagged);
+    
+    // Store flagging information
+    let flagging_info = FlaggingInfo {
+        claim_id: claim_id.clone(),
+        user_id: user_id.clone(),
+        flag_reason,
+        suggested_verdict,
+        evidence,
+        flagged_at: time(),
+        status: FlaggingStatus::UnderReview,
+        assigned_experts: selected_experts.clone(),
+    };
+    
+    FLAGGINGS.with(|flaggings| {
+        flaggings.borrow_mut().insert(claim_id.clone(), flagging_info);
+    });
+    
+    ic_cdk::println!("Flagging review initiated for claim {} with {} Expert Aletheians", claim_id, selected_experts.len());
+    
+    Ok(format!("Flagging review initiated with {} Expert Aletheians", selected_experts.len()))
 }
 
 async fn get_qualified_aletheians_for_tier(
