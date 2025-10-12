@@ -1036,3 +1036,150 @@ fn calculate_rank(rp_points: u32) -> shared::AletheianRank {
         _ => shared::AletheianRank::Junior,                          // 0 - 749 RP
     }
 }
+
+// RP POINTS MANAGEMENT SYSTEM
+#[update]
+fn update_rp_points(aletheian_id: String, rp_change: i32, reason: String) -> Result<()> {
+    ic_cdk::println!("Updating RP for Aletheian {}: {} RP ({})", aletheian_id, rp_change, reason);
+    
+    let mut profile = match ALETHEIAN_PROFILES.with(|profiles| profiles.borrow().get(&aletheian_id)) {
+        Some(profile) => profile,
+        None => return Err(ApiError {
+            code: 404,
+            message: "Aletheian profile not found".to_string(),
+        }),
+    };
+
+    // Apply RP change (ensure it doesn't go below 0)
+    let new_rp = if rp_change < 0 {
+        profile.rp_points.saturating_sub(rp_change.abs() as u32)
+    } else {
+        profile.rp_points + (rp_change as u32)
+    };
+    
+    let old_rank = profile.rank.clone();
+    profile.rp_points = new_rp;
+    profile.rank = calculate_rank(profile.rp_points);
+    
+    // Log rank changes
+    if old_rank != profile.rank {
+        ic_cdk::println!("Aletheian {} promoted from {:?} to {:?} ({} RP)", 
+                        aletheian_id, old_rank, profile.rank, profile.rp_points);
+    }
+    
+    // Store updated profile
+    ALETHEIAN_PROFILES.with(|profiles| {
+        profiles.borrow_mut().insert(aletheian_id.clone(), profile);
+    });
+    
+    // Log RP change
+    ic_cdk::println!("RP updated for Aletheian {}: {} -> {} ({})", 
+                    aletheian_id, profile.rp_points - (rp_change.abs() as u32), 
+                    profile.rp_points, reason);
+    
+    Ok(())
+}
+
+// RP REWARD SYSTEM FOR CLAIM VERIFICATION
+#[update]
+fn award_claim_verification_rp(
+    aletheian_id: String,
+    claim_complexity: String,
+    verification_successful: bool,
+    speed_bonus: bool,
+    escalation_type: Option<String>,
+) -> Result<i32> {
+    let mut total_rp = 0;
+    
+    // Base RP for successful verification
+    if verification_successful {
+        total_rp += 5; // +5 RP for text-based claims (MVP)
+    }
+    
+    // Complexity bonus
+    match claim_complexity.as_str() {
+        "Low" => total_rp += 0,    // +0 RP
+        "Medium" => total_rp += 5, // +5 RP
+        "High" => total_rp += 10,  // +10 RP
+        _ => total_rp += 0,
+    }
+    
+    // Speed bonus (finishing within time frame)
+    if speed_bonus {
+        total_rp += 3; // +3 RP
+    }
+    
+    // Accuracy bonus (if no escalation needed)
+    if verification_successful && escalation_type.is_none() {
+        total_rp += 5; // +5 RP
+    }
+    
+    // Escalation bonuses
+    if let Some(esc_type) = escalation_type {
+        match esc_type.as_str() {
+            "mini_escalation" => total_rp += 5,  // +5 RP for mini-escalation
+            "major_escalation" => total_rp += 10, // +10 RP for major escalation
+            _ => {}
+        }
+    }
+    
+    // Apply RP change
+    let reason = format!("Claim verification: {} complexity, speed bonus: {}, escalation: {:?}", 
+                        claim_complexity, speed_bonus, escalation_type);
+    
+    let _ = update_rp_points(aletheian_id, total_rp, reason);
+    
+    Ok(total_rp)
+}
+
+// RP PENALTY SYSTEM
+#[update]
+fn apply_rp_penalty(
+    aletheian_id: String,
+    penalty_type: String,
+    severity: String,
+) -> Result<i32> {
+    let penalty_rp = match (penalty_type.as_str(), severity.as_str()) {
+        ("incorrect_verification", _) => -20, // -20 RP
+        ("warning", _) => -5,                 // -5 RP per warning
+        ("timeout", _) => -5,                 // -5 RP for timeout
+        ("escalation_caused", "minor") => -3, // -3 RP for causing mini-escalation
+        ("escalation_caused", "major") => -5, // -5 RP for causing major escalation
+        _ => 0,
+    };
+    
+    let reason = format!("Penalty: {} ({})", penalty_type, severity);
+    let _ = update_rp_points(aletheian_id, penalty_rp, reason);
+    
+    Ok(penalty_rp)
+}
+
+// WARNING SYSTEM
+#[update]
+fn add_warning_with_rp_penalty(aletheian_id: String, reason: String) -> Result<()> {
+    let mut profile = match ALETHEIAN_PROFILES.with(|profiles| profiles.borrow().get(&aletheian_id)) {
+        Some(profile) => profile,
+        None => return Err(ApiError {
+            code: 404,
+            message: "Aletheian profile not found".to_string(),
+        }),
+    };
+
+    profile.warnings += 1;
+    
+    // Apply RP penalty for warning
+    let _ = update_rp_points(aletheian_id.clone(), -5, format!("Warning: {}", reason));
+    
+    // Check if Aletheian should be flagged for admin review (5 warnings)
+    if profile.warnings >= 5 {
+        ic_cdk::println!("Aletheian {} has reached 5 warnings - flagging for admin review", aletheian_id);
+        // TODO: Notify admin canister
+    }
+    
+    // Store updated profile
+    ALETHEIAN_PROFILES.with(|profiles| {
+        profiles.borrow_mut().insert(aletheian_id, profile);
+    });
+    
+    Ok(())
+}

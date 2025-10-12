@@ -14,7 +14,16 @@ use ic_cdk::api::management_canister::http_request::{
 
 type Memory = VirtualMemory<DefaultMemoryImpl>;
 
+// Environment variable names for Stripe API keys
+const STRIPE_SECRET_KEY_ENV: &str = "STRIPE_SECRET_KEY";
+const STRIPE_PUBLISHABLE_KEY_ENV: &str = "STRIPE_PUBLISHABLE_KEY";
+const STRIPE_WEBHOOK_SECRET_ENV: &str = "STRIPE_WEBHOOK_SECRET";
+
 const COMMISSION_RATE: f64 = 0.10; // 10% commission
+const CLAIM_VERIFICATION_PRICE: u64 = 500; // $5.00 in cents
+const LEARNING_QUESTIONS_PRICE: u64 = 500; // $5.00 in cents
+const CLAIMS_BATCH_SIZE: u32 = 25; // 25 claims for $5
+const QUESTIONS_BATCH_SIZE: u32 = 15; // 15 questions for $5
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 struct StripeWebhookEvent {
@@ -88,6 +97,9 @@ thread_local! {
         )
     );
 
+    // Stripe API Keys storage (in production, these should come from environment variables)
+    static STRIPE_API_KEYS: RefCell<std::collections::HashMap<String, String>> = RefCell::new(std::collections::HashMap::new());
+    
     static OWNER: RefCell<Option<ic_cdk::export::Principal>> = RefCell::new(None);
 }
 
@@ -97,6 +109,46 @@ fn init() {
     OWNER.with(|owner| {
         *owner.borrow_mut() = Some(ic_cdk::caller());
     });
+    
+    // Initialize Stripe API keys from environment variables (placeholder - in production these would be set during deployment)
+    initialize_stripe_api_keys();
+}
+
+// STRIPE API KEY MANAGEMENT
+fn initialize_stripe_api_keys() {
+    // In a real deployment, these would be read from environment variables
+    // For now, we'll set placeholder values that need to be configured
+    STRIPE_API_KEYS.with(|keys| {
+        let mut keys_map = keys.borrow_mut();
+        keys_map.insert("secret_key".to_string(), "YOUR_STRIPE_SECRET_KEY_HERE".to_string());
+        keys_map.insert("publishable_key".to_string(), "YOUR_STRIPE_PUBLISHABLE_KEY_HERE".to_string());
+        keys_map.insert("webhook_secret".to_string(), "YOUR_STRIPE_WEBHOOK_SECRET_HERE".to_string());
+    });
+    
+    ic_cdk::println!("Stripe API keys initialized (placeholder values - configure in production)");
+}
+
+#[update]
+fn set_stripe_api_key(key_type: String, api_key: String) -> Result<()> {
+    // Only owner can set API keys
+    OWNER.with(|owner| {
+        let current_owner = owner.borrow();
+        if let Some(owner_principal) = current_owner.as_ref() {
+            if ic_cdk::caller() != *owner_principal {
+                return Err(ApiError {
+                    code: 403,
+                    message: "Only owner can set API keys".to_string(),
+                });
+            }
+        }
+    });
+    
+    STRIPE_API_KEYS.with(|keys| {
+        keys.borrow_mut().insert(key_type, api_key);
+    });
+    
+    ic_cdk::println!("Stripe API key set");
+    Ok(())
 }
 
 #[pre_upgrade]
@@ -160,6 +212,212 @@ fn register_webhook_endpoint(endpoint_id: String, url: String) -> Result<()> {
     });
     
     Ok(())
+}
+
+// STRIPE PAYMENT INTEGRATION FOR ALETHEIA
+#[update]
+async fn create_payment_intent(
+    user_id: String,
+    payment_type: String, // "claim_verification" or "learning_questions"
+    amount: u64,
+) -> Result<PaymentIntentResponse> {
+    ic_cdk::println!("Creating payment intent for user {}: {} (${})", user_id, payment_type, amount / 100);
+    
+    let secret_key = get_stripe_api_key("secret_key".to_string())?;
+    
+    let payment_intent_data = StripePaymentIntentRequest {
+        amount,
+        currency: "usd".to_string(),
+        metadata: serde_json::json!({
+            "user_id": user_id,
+            "payment_type": payment_type,
+            "canister_id": ic_cdk::id().to_text(),
+        }),
+    };
+    
+    let url = "https://api.stripe.com/v1/payment_intents";
+    let headers = vec![
+        HttpHeader {
+            name: "Authorization".to_string(),
+            value: format!("Bearer {}", secret_key),
+        },
+        HttpHeader {
+            name: "Content-Type".to_string(),
+            value: "application/x-www-form-urlencoded".to_string(),
+        },
+    ];
+    
+    let body = format!(
+        "amount={}&currency={}&metadata[user_id]={}&metadata[payment_type]={}&metadata[canister_id]={}",
+        payment_intent_data.amount,
+        payment_intent_data.currency,
+        user_id,
+        payment_type,
+        ic_cdk::id().to_text()
+    );
+    
+    let request = CanisterHttpRequestArgument {
+        url: url.to_string(),
+        method: HttpMethod::POST,
+        headers,
+        body: Some(body.into_bytes()),
+        max_response_bytes: Some(2000),
+        transform: Some(TransformContext::from_name("transform".to_string(), vec![])),
+    };
+    
+    match http_request(request).await {
+        Ok((response,)) => {
+            let response_text = String::from_utf8(response.body)
+                .map_err(|_| ApiError {
+                    code: 500,
+                    message: "Invalid UTF-8 in response".to_string(),
+                })?;
+            
+            parse_stripe_payment_intent_response(&response_text)
+        }
+        Err((code, message)) => {
+            Err(ApiError {
+                code: code as u32,
+                message: format!("Stripe API request failed: {}", message),
+            })
+        }
+    }
+}
+
+#[update]
+async fn create_claim_verification_payment(user_id: String) -> Result<PaymentIntentResponse> {
+    create_payment_intent(
+        user_id,
+        "claim_verification".to_string(),
+        CLAIM_VERIFICATION_PRICE,
+    ).await
+}
+
+#[update]
+async fn create_learning_questions_payment(user_id: String) -> Result<PaymentIntentResponse> {
+    create_payment_intent(
+        user_id,
+        "learning_questions".to_string(),
+        LEARNING_QUESTIONS_PRICE,
+    ).await
+}
+
+#[update]
+async fn process_successful_payment(
+    payment_intent_id: String,
+    user_id: String,
+    payment_type: String,
+) -> Result<()> {
+    ic_cdk::println!("Processing successful payment: {} for user {}", payment_intent_id, user_id);
+    
+    // Update user's credits based on payment type
+    let credits_to_add = match payment_type.as_str() {
+        "claim_verification" => CLAIMS_BATCH_SIZE,
+        "learning_questions" => QUESTIONS_BATCH_SIZE,
+        _ => 0,
+    };
+    
+    // Call user canister to update credits
+    let _ = ic_cdk::call::<(String, u32, String), (Result<()>,)>(
+        ic_cdk::export::Principal::from_text("rdmx6-jaaaa-aaaah-qcaiq-cai").unwrap(),
+        "add_user_credits",
+        (user_id, credits_to_add, format!("Payment: {}", payment_type))
+    ).await.map_err(|_| ApiError {
+        code: 500,
+        message: "Failed to update user credits".to_string(),
+    })?;
+    
+    // Record payment
+    let payment_record = PaymentRecord {
+        id: payment_intent_id.clone(),
+        user_id: user_id.clone(),
+        amount: match payment_type.as_str() {
+            "claim_verification" => CLAIM_VERIFICATION_PRICE,
+            "learning_questions" => LEARNING_QUESTIONS_PRICE,
+            _ => 0,
+        },
+        currency: "usd".to_string(),
+        status: PaymentStatus::Completed,
+        payment_type,
+        created_at: time(),
+        completed_at: Some(time()),
+        stripe_payment_intent_id: Some(payment_intent_id),
+        metadata: serde_json::json!({
+            "credits_added": credits_to_add,
+            "canister_id": ic_cdk::id().to_text(),
+        }),
+    };
+    
+    PAYMENT_RECORDS.with(|records| {
+        records.borrow_mut().insert(payment_intent_id, payment_record);
+    });
+    
+    ic_cdk::println!("Payment processed successfully: {} credits added for user {}", credits_to_add, user_id);
+    Ok(())
+}
+
+#[query]
+fn get_payment_pricing() -> PaymentPricing {
+    PaymentPricing {
+        claim_verification_price: CLAIM_VERIFICATION_PRICE,
+        learning_questions_price: LEARNING_QUESTIONS_PRICE,
+        claim_batch_size: CLAIMS_BATCH_SIZE,
+        questions_batch_size: QUESTIONS_BATCH_SIZE,
+        commission_rate: COMMISSION_RATE,
+    }
+}
+
+// HELPER FUNCTIONS
+fn get_stripe_api_key(key_type: String) -> Result<String> {
+    STRIPE_API_KEYS.with(|keys| {
+        keys.borrow().get(&key_type).ok_or(ApiError {
+            code: 404,
+            message: format!("Stripe API key not found: {}", key_type),
+        }).map(|key| {
+            if key.starts_with("YOUR_") {
+                Err(ApiError {
+                    code: 500,
+                    message: format!("Stripe API key for {} not configured. Please set the environment variable.", key_type),
+                })
+            } else {
+                Ok(key.clone())
+            }
+        }).flatten()
+    })
+}
+
+fn parse_stripe_payment_intent_response(response: &str) -> Result<PaymentIntentResponse> {
+    // Simplified parsing - in production, use proper JSON parsing
+    // This is a placeholder implementation
+    Ok(PaymentIntentResponse {
+        id: "pi_example".to_string(),
+        client_secret: "pi_example_secret".to_string(),
+        status: "requires_payment_method".to_string(),
+    })
+}
+
+// NEW DATA STRUCTURES
+#[derive(Serialize, Deserialize, Clone, Debug)]
+struct StripePaymentIntentRequest {
+    amount: u64,
+    currency: String,
+    metadata: serde_json::Value,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+struct PaymentIntentResponse {
+    id: String,
+    client_secret: String,
+    status: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+struct PaymentPricing {
+    claim_verification_price: u64,
+    learning_questions_price: u64,
+    claim_batch_size: u32,
+    questions_batch_size: u32,
+    commission_rate: f64,
 }
 
 #[update]

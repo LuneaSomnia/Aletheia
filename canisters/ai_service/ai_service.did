@@ -7,6 +7,9 @@ type AIRequestType = variant {
   AnalyzeClaim;
   DetectBias;
   FactCheck;
+  SearchInternet; // NEW: Internet search functionality
+  GenerateHypotheticalScenario; // NEW: For gamified learning
+  GradeUserResponse; // NEW: For scoring user responses
 };
 
 type AIRequestStatus = variant {
@@ -84,6 +87,40 @@ type Result_Unit = variant {
   Err: ApiError;
 };
 
+// NEW DATA STRUCTURES FOR ALETHEIA
+type QuestionMirror = record {
+  questions: vec QuestionWithExplanation;
+};
+
+type QuestionWithExplanation = record {
+  question: text;
+  why: text;
+};
+
+type SearchResult = record {
+  title: text;
+  url: text;
+  snippet: text;
+};
+
+type LearningScenario = record {
+  scenario: text;
+  question: text;
+  keywords: vec text;
+  emotional_language: vec text;
+  lacks_evidence: vec text;
+  discrepancies: vec text;
+  assumptions: vec text;
+  biases: vec text;
+};
+
+type GradingResult = record {
+  score: nat32; // 0-100
+  feedback: text;
+  missing_elements: vec text;
+  strong_points: vec text;
+};
+
 service : {
   generate_question_mirror: (text) -> (Result_String);
   summarize_evidence: (vec text) -> (Result_String);
@@ -95,4 +132,12 @@ service : {
   set_api_configuration: (opt text, opt RetryConfig) -> (Result_Unit);
   get_ai_request: (text) -> (Result_AIRequest) query;
   get_ai_service_stats: () -> (vec record { text; nat32 }) query;
+  
+  // NEW ALETHEIA-SPECIFIC FUNCTIONS
+  set_api_key: (text, text) -> (Result_Unit);
+  get_available_services: () -> (vec text) query;
+  search_internet_for_claim: (text, vec text) -> (Result_VecSearchResult);
+  generate_question_mirror_for_claim: (text, opt text, opt text) -> (Result_QuestionMirror);
+  generate_learning_scenario: (vec text, vec text) -> (Result_LearningScenario);
+  grade_user_response: (text, text, vec text) -> (Result_GradingResult);
 }

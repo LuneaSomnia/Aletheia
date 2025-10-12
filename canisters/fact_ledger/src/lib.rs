@@ -106,6 +106,225 @@ fn init() {
     ic_cdk::println!("Fact Ledger canister initialized with enforced immutability and comprehensive indexing");
 }
 
+// FACT LEDGER SEARCH FUNCTIONALITY FOR ALETHEIA
+#[update]
+async fn search_fact_ledger_for_claim(
+    claim_content: String,
+    keywords: Vec<String>,
+    category: ClaimCategory,
+) -> Result<Vec<FactLedgerSearchResult>> {
+    ic_cdk::println!("Searching Fact Ledger for claim: {}", claim_content);
+    
+    let mut search_results = Vec::new();
+    
+    // Get all fact ledger entries
+    let all_entries: Vec<(String, FactLedgerEntry)> = FACT_LEDGER.with(|ledger| {
+        ledger.borrow().iter().map(|(id, entry)| (id, entry)).collect()
+    });
+    
+    // Search for exact matches first
+    for (entry_id, entry) in &all_entries {
+        if let Some(similarity_score) = calculate_claim_similarity(&claim_content, &entry.content) {
+            if similarity_score >= 0.8 { // High similarity threshold for exact matches
+                search_results.push(FactLedgerSearchResult {
+                    entry_id: entry_id.clone(),
+                    entry: entry.clone(),
+                    similarity_score,
+                    match_type: "exact".to_string(),
+                    matched_keywords: find_matching_keywords(&keywords, &entry.content),
+                });
+            }
+        }
+    }
+    
+    // Search for similar claims if no exact matches found
+    if search_results.is_empty() {
+        for (entry_id, entry) in &all_entries {
+            if let Some(similarity_score) = calculate_claim_similarity(&claim_content, &entry.content) {
+                if similarity_score >= 0.5 { // Lower threshold for similar matches
+                    search_results.push(FactLedgerSearchResult {
+                        entry_id: entry_id.clone(),
+                        entry: entry.clone(),
+                        similarity_score,
+                        match_type: "similar".to_string(),
+                        matched_keywords: find_matching_keywords(&keywords, &entry.content),
+                    });
+                }
+            }
+        }
+    }
+    
+    // Sort by similarity score (highest first)
+    search_results.sort_by(|a, b| b.similarity_score.partial_cmp(&a.similarity_score).unwrap_or(std::cmp::Ordering::Equal));
+    
+    // Limit results to top 10
+    search_results.truncate(10);
+    
+    ic_cdk::println!("Found {} matching entries in Fact Ledger", search_results.len());
+    Ok(search_results)
+}
+
+#[query]
+fn search_by_keywords(keywords: Vec<String>) -> Vec<FactLedgerSearchResult> {
+    let mut search_results = Vec::new();
+    
+    let all_entries: Vec<(String, FactLedgerEntry)> = FACT_LEDGER.with(|ledger| {
+        ledger.borrow().iter().map(|(id, entry)| (id, entry)).collect()
+    });
+    
+    for (entry_id, entry) in &all_entries {
+        let matched_keywords = find_matching_keywords(&keywords, &entry.content);
+        if !matched_keywords.is_empty() {
+            search_results.push(FactLedgerSearchResult {
+                entry_id: entry_id.clone(),
+                entry: entry.clone(),
+                similarity_score: matched_keywords.len() as f64 / keywords.len() as f64,
+                match_type: "keyword".to_string(),
+                matched_keywords,
+            });
+        }
+    }
+    
+    // Sort by number of matched keywords
+    search_results.sort_by(|a, b| b.matched_keywords.len().cmp(&a.matched_keywords.len()));
+    
+    search_results.truncate(20); // Limit to top 20 results
+    search_results
+}
+
+#[query]
+fn search_by_category(category: ClaimCategory) -> Vec<FactLedgerEntry> {
+    let mut results = Vec::new();
+    
+    FACT_LEDGER.with(|ledger| {
+        for (_, entry) in ledger.borrow().iter() {
+            if entry.category == category {
+                results.push(entry);
+            }
+        }
+    });
+    
+    // Sort by creation date (newest first)
+    results.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+    results
+}
+
+#[query]
+fn search_by_verdict(verdict_category: VerdictCategory) -> Vec<FactLedgerEntry> {
+    let mut results = Vec::new();
+    
+    FACT_LEDGER.with(|ledger| {
+        for (_, entry) in ledger.borrow().iter() {
+            if let Some(verdict) = &entry.verdict {
+                if verdict.category == verdict_category {
+                    results.push(entry);
+                }
+            }
+        }
+    });
+    
+    // Sort by creation date (newest first)
+    results.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+    results
+}
+
+// AI-ENHANCED SEARCH (calls AI service for semantic similarity)
+#[update]
+async fn ai_enhanced_search(
+    claim_content: String,
+    search_type: String, // "semantic", "exact", "similar"
+) -> Result<Vec<FactLedgerSearchResult>> {
+    ic_cdk::println!("Performing AI-enhanced search for claim: {}", claim_content);
+    
+    // Extract keywords using AI service
+    let keywords = ic_cdk::call::<(String,), (Result<Vec<String>>,)>(
+        ic_cdk::export::Principal::from_text("rdmx6-jaaaa-aaaah-qcaiq-cai").unwrap(),
+        "extract_keywords",
+        (claim_content.clone(),)
+    ).await.map_err(|_| ApiError {
+        code: 500,
+        message: "Failed to extract keywords from AI service".to_string(),
+    })?.0?;
+    
+    ic_cdk::println!("AI extracted keywords: {:?}", keywords);
+    
+    // Perform semantic search
+    let mut search_results = Vec::new();
+    
+    let all_entries: Vec<(String, FactLedgerEntry)> = FACT_LEDGER.with(|ledger| {
+        ledger.borrow().iter().map(|(id, entry)| (id, entry)).collect()
+    });
+    
+    for (entry_id, entry) in &all_entries {
+        // Use AI to calculate semantic similarity
+        let similarity_result = ic_cdk::call::<(String, String), (Result<f64>,)>(
+            ic_cdk::export::Principal::from_text("rdmx6-jaaaa-aaaah-qcaiq-cai").unwrap(),
+            "calculate_semantic_similarity",
+            (claim_content.clone(), entry.content.clone())
+        ).await;
+        
+        if let Ok(similarity_score) = similarity_result {
+            let threshold = match search_type.as_str() {
+                "exact" => 0.9,
+                "similar" => 0.7,
+                "semantic" => 0.6,
+                _ => 0.5,
+            };
+            
+            if similarity_score >= threshold {
+                search_results.push(FactLedgerSearchResult {
+                    entry_id: entry_id.clone(),
+                    entry: entry.clone(),
+                    similarity_score,
+                    match_type: search_type.clone(),
+                    matched_keywords: find_matching_keywords(&keywords, &entry.content),
+                });
+            }
+        }
+    }
+    
+    // Sort by similarity score
+    search_results.sort_by(|a, b| b.similarity_score.partial_cmp(&a.similarity_score).unwrap_or(std::cmp::Ordering::Equal));
+    
+    ic_cdk::println!("AI-enhanced search found {} results", search_results.len());
+    Ok(search_results)
+}
+
+// HELPER FUNCTIONS
+fn calculate_claim_similarity(claim1: &str, claim2: &str) -> Option<f64> {
+    // Simple similarity calculation based on common words
+    let words1: std::collections::HashSet<&str> = claim1.to_lowercase().split_whitespace().collect();
+    let words2: std::collections::HashSet<&str> = claim2.to_lowercase().split_whitespace().collect();
+    
+    let intersection = words1.intersection(&words2).count();
+    let union = words1.union(&words2).count();
+    
+    if union == 0 {
+        return None;
+    }
+    
+    Some(intersection as f64 / union as f64)
+}
+
+fn find_matching_keywords(keywords: &[String], content: &str) -> Vec<String> {
+    let content_lower = content.to_lowercase();
+    keywords
+        .iter()
+        .filter(|keyword| content_lower.contains(&keyword.to_lowercase()))
+        .cloned()
+        .collect()
+}
+
+// NEW DATA STRUCTURES
+#[derive(candid::CandidType, serde::Serialize, serde::Deserialize, Clone, Debug)]
+struct FactLedgerSearchResult {
+    entry_id: String,
+    entry: FactLedgerEntry,
+    similarity_score: f64,
+    match_type: String, // "exact", "similar", "keyword", "semantic"
+    matched_keywords: Vec<String>,
+}
+
 #[pre_upgrade]
 fn pre_upgrade() {
     ic_cdk::println!("Fact Ledger canister pre-upgrade");

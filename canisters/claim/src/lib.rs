@@ -96,8 +96,9 @@ thread_local! {
     );
 }
 
-const INITIAL_DEADLINE: u64 = 72 * 60 * 60 * 1_000_000_000; // 72 hours
-const ESCALATION_DEADLINE: u64 = 48 * 60 * 60 * 1_000_000_000; // 48 hours
+const INITIAL_DEADLINE: u64 = 10 * 60 * 1_000_000_000; // 10 minutes for initial verification
+const ESCALATION_DEADLINE: u64 = 10 * 60 * 1_000_000_000; // 10 minutes for escalations
+const FLAGGING_DEADLINE: u64 = 15 * 60 * 1_000_000_000; // 15 minutes for flagging reviews
 const MAX_CLAIM_LENGTH: usize = 2000;
 const MIN_CLAIM_LENGTH: usize = 10;
 const MAX_MEDIA_URLS: usize = 10;
@@ -1067,6 +1068,150 @@ async fn flag_claim_verdict(
     ic_cdk::println!("Flagging review initiated for claim {} with {} Expert Aletheians", claim_id, selected_experts.len());
     
     Ok(format!("Flagging review initiated with {} Expert Aletheians", selected_experts.len()))
+}
+
+// TIMER MANAGEMENT AND RP PENALTY SYSTEM
+#[update]
+async fn check_assignment_timers() -> u32 {
+    let current_time = time();
+    let mut expired_count = 0;
+    
+    // Check all assignments for expiration
+    let expired_assignments: Vec<(String, ClaimAssignment)> = ASSIGNMENTS.with(|assignments| {
+        assignments
+            .borrow()
+            .iter()
+            .filter(|(_, assignment)| assignment.deadline < current_time)
+            .map(|(id, assignment)| (id, assignment))
+            .collect()
+    });
+    
+    for (assignment_id, assignment) in expired_assignments {
+        ic_cdk::println!("Assignment {} expired for Aletheian {}", assignment_id, assignment.aletheian_id);
+        
+        // Apply RP penalty for failing to complete within time
+        let _ = apply_rp_penalty(
+            assignment.aletheian_id.clone(),
+            -5, // -5 RP for failing to complete within allocated time
+            "Failed to complete task within allocated time".to_string(),
+        ).await;
+        
+        // Remove expired assignment
+        ASSIGNMENTS.with(|assignments| {
+            assignments.borrow_mut().remove(&assignment_id);
+        });
+        
+        // If this was an initial assignment, try to find replacement
+        if matches!(assignment.tier, AssignmentTier::Initial) {
+            let _ = handle_expired_initial_assignment(&assignment).await;
+        }
+        
+        expired_count += 1;
+    }
+    
+    ic_cdk::println!("Processed {} expired assignments", expired_count);
+    expired_count
+}
+
+async fn handle_expired_initial_assignment(assignment: &ClaimAssignment) -> Result<()> {
+    ic_cdk::println!("Handling expired initial assignment for claim {}", assignment.claim_id);
+    
+    // Get claim category
+    let claim = get_claim(assignment.claim_id.clone())?;
+    
+    // Try to find replacement Aletheian
+    let replacement = ic_cdk::call::<(String, String, shared::ClaimCategory, shared::AssignmentTier), (Result<String>,)>(
+        ic_cdk::export::Principal::from_text("rdmx6-jaaaa-aaaah-qcaiq-cai").unwrap(),
+        "replace_declined_aletheian",
+        (
+            assignment.claim_id.clone(),
+            assignment.aletheian_id.clone(),
+            claim.category,
+            shared::AssignmentTier::Initial,
+        )
+    ).await.map_err(|_| ApiError {
+        code: 500,
+        message: "Failed to get replacement Aletheian".to_string(),
+    })?.0?;
+    
+    // Create new assignment for replacement
+    let new_assignment = ClaimAssignment {
+        claim_id: assignment.claim_id.clone(),
+        aletheian_id: replacement.clone(),
+        tier: AssignmentTier::Initial,
+        assigned_at: time(),
+        deadline: time() + INITIAL_DEADLINE,
+        auto_assigned: true,
+    };
+    
+    ASSIGNMENTS.with(|assignments| {
+        assignments.borrow_mut().insert(
+            format!("{}_{}", assignment.claim_id, replacement), 
+            new_assignment
+        );
+    });
+    
+    ic_cdk::println!("Replaced expired assignment with Aletheian {}", replacement);
+    Ok(())
+}
+
+// RP PENALTY SYSTEM
+async fn apply_rp_penalty(aletheian_id: String, rp_change: i32, reason: String) -> Result<()> {
+    ic_cdk::println!("Applying RP penalty to Aletheian {}: {} RP ({})", aletheian_id, rp_change, reason);
+    
+    // Call Aletheian canister to update RP
+    let _ = ic_cdk::call::<(String, i32, String), (Result<()>,)>(
+        ic_cdk::export::Principal::from_text("rdmx6-jaaaa-aaaah-qcaiq-cai").unwrap(),
+        "update_rp_points",
+        (aletheian_id, rp_change, reason)
+    ).await.map_err(|_| ApiError {
+        code: 500,
+        message: "Failed to update RP points".to_string(),
+    })?;
+    
+    Ok(())
+}
+
+// TIMER PAUSING FOR ESCALATIONS
+#[update]
+async fn pause_timer_for_escalation(claim_id: String) -> Result<()> {
+    ic_cdk::println!("Pausing timer for claim {} due to escalation", claim_id);
+    
+    // Find all assignments for this claim and extend their deadlines
+    let current_time = time();
+    let extension_time = 30 * 60 * 1_000_000_000; // 30 minutes extension
+    
+    ASSIGNMENTS.with(|assignments| {
+        let mut assignments_map = assignments.borrow_mut();
+        for (assignment_id, assignment) in assignments_map.iter_mut() {
+            if assignment.claim_id == claim_id {
+                assignment.deadline = current_time + extension_time;
+                ic_cdk::println!("Extended deadline for assignment {}", assignment_id);
+            }
+        }
+    });
+    
+    Ok(())
+}
+
+#[update]
+async fn resume_timer_after_escalation(claim_id: String) -> Result<()> {
+    ic_cdk::println!("Resuming timer for claim {} after escalation resolution", claim_id);
+    
+    // Reset deadlines to normal time limits
+    let current_time = time();
+    
+    ASSIGNMENTS.with(|assignments| {
+        let mut assignments_map = assignments.borrow_mut();
+        for (assignment_id, assignment) in assignments_map.iter_mut() {
+            if assignment.claim_id == claim_id {
+                assignment.deadline = current_time + INITIAL_DEADLINE;
+                ic_cdk::println!("Reset deadline for assignment {}", assignment_id);
+            }
+        }
+    });
+    
+    Ok(())
 }
 
 async fn get_qualified_aletheians_for_tier(
