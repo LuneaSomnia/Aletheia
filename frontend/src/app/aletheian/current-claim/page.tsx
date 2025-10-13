@@ -19,6 +19,7 @@ import {
 import GlassCard from '@/components/GlassCard'
 import GoldButton from '@/components/GoldButton'
 import QuestionMirror from '@/components/QuestionMirror'
+import TimerBadge from '@/components/TimerBadge'
 import { useAuth, useNotifications } from '@/state/hooks'
 import { claimClient } from '@/services/claim'
 import { formatDate, formatClaimCategory } from '@/utils/formatters'
@@ -234,6 +235,13 @@ export default function CurrentClaimPage() {
             <div className="text-right">
               <div className="text-sm text-gray-600 mb-1">Claim ID</div>
               <div className="font-mono text-xs text-gray-900">{claim.id.slice(-12)}</div>
+              <div className="mt-3">
+                <TimerBadge
+                  startedAtNs={claim.created_at}
+                  totalSeconds={600}
+                  paused={false}
+                />
+              </div>
             </div>
           </div>
         </motion.div>

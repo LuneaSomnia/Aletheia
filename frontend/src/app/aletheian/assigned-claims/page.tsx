@@ -10,6 +10,7 @@ import ClaimStatus from '@/components/ClaimStatus'
 import { useAuth, useNotifications } from '@/state/hooks'
 import { claimClient } from '@/services/claim'
 import { formatDate } from '@/utils/formatters'
+import TimerBadge from '@/components/TimerBadge'
 
 export default function AssignedClaimsPage() {
   const { user } = useAuth()
@@ -296,6 +297,7 @@ export default function AssignedClaimsPage() {
                             <Clock className="h-4 w-4 mr-1" />
                             Assigned {formatDate(claim.created_at)}
                           </span>
+                          <TimerBadge startedAtNs={claim.created_at} totalSeconds={600} />
                           {claim.source && (
                             <span className="flex items-center">
                               <Target className="h-4 w-4 mr-1" />
